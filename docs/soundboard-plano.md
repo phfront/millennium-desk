@@ -51,6 +51,12 @@ Desk (sons) ── setSinkId(CABLE Input) ─────┘
   só: as 14 da paleta (`SOUND_PALETTE`, com a segunda cor escolhida a dedo) ou outra qualquer, que
   ganha a segunda por `soundSecondColor`. Emoji e imagem saíram (as colunas ficaram no banco, sem
   uso). "Ouvir" toca só no retorno, nunca no microfone.
+- **Recorte** (no editor, migração 16): a forma de onda do arquivo inteiro com duas alças, início e
+  fim (arrastar com o dedo; tocar na onda puxa a alça mais perto; setas do teclado para o ajuste
+  fino). Não mexe no arquivo: o banco guarda `trim_start`/`trim_end` em segundos (fim nulo é até o
+  fim) e o tocador começa no início e para no fim por timer. "Ouvir" toca só o trecho, com uma
+  agulha andando na onda; o botão da grade mostra a onda e o progresso só do trecho. "Desfazer
+  recorte" volta ao arquivo inteiro; trocar o arquivo zera o recorte.
 
 Como ficou:
 

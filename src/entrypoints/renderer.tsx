@@ -167,6 +167,8 @@ if (!window.electronControl) {
       // Os dois ultimos ficam so no catalogo
       gridSlot: index < 8 ? index : 0,
       active: index < 8,
+      trimStart: 0,
+      trimEnd: null,
     }));
   }
   const browserSoundAudio = new Map<string, Uint8Array>();
@@ -565,6 +567,13 @@ if (!window.electronControl) {
               ? input.gridSlot
               : slot),
           active: existing?.active ?? active,
+          trimStart: input.trimStart ?? (input.audio ? 0 : existing?.trimStart ?? 0),
+          trimEnd:
+            input.trimEnd !== undefined
+              ? input.trimEnd
+              : input.audio
+                ? null
+                : (existing?.trimEnd ?? null),
         };
         browserSounds = existing
           ? browserSounds.map((current) => (current.id === item.id ? item : current))

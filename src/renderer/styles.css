@@ -7686,6 +7686,163 @@ button.task-rollover-pill:hover {
   white-space: nowrap;
 }
 
+/* Recorte do som: onda do arquivo inteiro, sombra fora do trecho e duas alcas */
+.sound-trim {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sound-trim-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.sound-trim-reset {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sound-trim-reset:hover {
+  background: var(--accent-soft);
+}
+
+.sound-trim-track {
+  position: relative;
+  height: 84px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.sound-trim-wave {
+  position: absolute;
+  inset: 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.sound-trim-wave i {
+  flex: 1;
+  min-width: 1px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.sound-trim-wave i.out {
+  background: var(--muted);
+  opacity: .45;
+}
+
+.sound-trim-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.sound-trim-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, .28);
+  pointer-events: none;
+}
+
+.sound-trim-shade:first-of-type {
+  border-radius: 10px 0 0 10px;
+}
+
+.sound-trim-shade + .sound-trim-shade {
+  border-radius: 0 10px 10px 0;
+}
+
+.sound-trim-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+/* Alca: a linha fina e a pegada redonda, com uma area de toque bem maior que o desenho */
+.sound-trim-handle {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 28px;
+  margin-left: -14px;
+  outline: none;
+  cursor: ew-resize;
+}
+
+.sound-trim-handle::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 13px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.sound-trim-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 17px;
+  height: 30px;
+  margin-top: -15px;
+  border-radius: 7px;
+  background: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3), inset 0 0 0 2px rgba(255, 255, 255, .35);
+}
+
+.sound-trim-handle:focus-visible::after,
+.sound-trim-track.dragging .sound-trim-handle::after {
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 2px 8px rgba(0, 0, 0, .3);
+}
+
+.sound-trim-playhead {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.sound-trim-times {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-trim-times strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .shortcut-form input[type="range"],
 .sound-volume-field input[type="range"] {
   width: 100%;

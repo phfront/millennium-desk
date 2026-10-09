@@ -184,6 +184,15 @@ const MIGRATIONS: Array<{ version: number; sql: string }> = [
         CHECK (active IN (0, 1));
     `,
   },
+  {
+    // Recorte dos Sons, sem mexer no arquivo: toca de trim_start ate trim_end (em segundos;
+    // trim_end nulo e ate o fim). Desfazer o recorte e so zerar.
+    version: 16,
+    sql: `
+      ALTER TABLE sounds ADD COLUMN trim_start REAL NOT NULL DEFAULT 0;
+      ALTER TABLE sounds ADD COLUMN trim_end REAL;
+    `,
+  },
 ];
 
 const getCurrentVersion = (database: DatabaseSync) => {

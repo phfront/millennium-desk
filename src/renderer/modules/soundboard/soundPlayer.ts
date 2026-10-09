@@ -14,9 +14,35 @@ export interface AudioOutputDevice {
 
 export interface PlayingSound {
   startedAt: number;
-  /** Duracao em segundos, conhecida depois que o audio carrega. */
+  /** Duracao do trecho em segundos, conhecida depois que o audio carrega. */
   duration: number | null;
 }
+
+/** Trecho a tocar, em segundos; fim null e ate o fim do arquivo. */
+export interface SoundRange {
+  start: number;
+  end: number | null;
+}
+
+export const soundRange = (sound: SoundItem): SoundRange => ({
+  start: sound.trimStart,
+  end: sound.trimEnd,
+});
+
+/** Duracao do trecho, com a duracao do arquivo ja conhecida. */
+export const rangeDuration = (range: SoundRange, mediaDuration: number) =>
+  Math.max(0, Math.min(range.end ?? mediaDuration, mediaDuration) - range.start);
+
+// O audio nao para sozinho no fim do recorte: um timer marcado quando ele comeca a tocar
+const stopAtRangeEnd = (
+  audio: HTMLAudioElement,
+  range: SoundRange,
+  stop: () => void,
+) => {
+  if (range.end === null) return null;
+  const remaining = (range.end - audio.currentTime) / (audio.playbackRate || 1);
+  return setTimeout(stop, Math.max(0, remaining * 1000));
+};
 
 /** "default" e "communications" sao apelidos do Windows, nao dispositivos. */
 const isAliasDevice = (deviceId: string) =>
@@ -105,6 +131,7 @@ export const forgetSoundAudio = (id: number) => {
 };
 
 const active = new Map<number, HTMLAudioElement[]>();
+const endTimers = new Map<number, ReturnType<typeof setTimeout>>();
 const starting = new Set<number>();
 let snapshot: ReadonlyMap<number, PlayingSound> = new Map();
 const listeners = new Set<() => void>();
@@ -135,6 +162,8 @@ export const stopSound = (id: number) => {
   const elements = active.get(id);
   if (!elements) return;
   active.delete(id);
+  clearTimeout(endTimers.get(id));
+  endTimers.delete(id);
   silence(elements);
   setPlaying((next) => next.delete(id));
 };
@@ -143,10 +172,17 @@ export const stopAllSounds = () => {
   for (const id of [...active.keys()]) stopSound(id);
 };
 
-const createAudio = async (url: string, deviceId: string, volume: number) => {
+const createAudio = async (
+  url: string,
+  deviceId: string,
+  volume: number,
+  start = 0,
+) => {
   const audio = new Audio(url);
   audio.preload = "auto";
   audio.volume = Math.min(1, Math.max(0, volume));
+  // Antes de carregar vale como posicao inicial: o audio ja comeca no recorte
+  if (start > 0) audio.currentTime = start;
   if (deviceId) await audio.setSinkId(deviceId);
   return audio;
 };
@@ -173,14 +209,20 @@ export const toggleSound = async (
       );
     }
     const url = await getSoundUrl(sound);
+    const range = soundRange(sound);
     const elements = [
-      await createAudio(url, output.deviceId, sound.volume * settings.volume),
+      await createAudio(url, output.deviceId, sound.volume * settings.volume, range.start),
     ];
     if (settings.monitorEnabled) {
       const monitorId = resolveMonitorDeviceId(devices, settings);
       if (monitorId !== output.deviceId) {
         elements.push(
-          await createAudio(url, monitorId, sound.volume * settings.monitorVolume),
+          await createAudio(
+            url,
+            monitorId,
+            sound.volume * settings.monitorVolume,
+            range.start,
+          ),
         );
       }
     }
@@ -191,7 +233,7 @@ export const toggleSound = async (
     const publishDuration = () => {
       if (active.get(sound.id) !== elements) return;
       if (!Number.isFinite(main.duration) || main.duration <= 0) return;
-      const duration = main.duration;
+      const duration = rangeDuration(range, main.duration);
       setPlaying((next) => {
         const current = next.get(sound.id);
         if (current && current.duration !== duration) {
@@ -216,17 +258,36 @@ export const toggleSound = async (
       stopSound(sound.id);
       throw error;
     }
+    if (active.get(sound.id) === elements) {
+      const timer = stopAtRangeEnd(main, range, () => stopSound(sound.id));
+      if (timer) endTimers.set(sound.id, timer);
+    }
   } finally {
     starting.delete(sound.id);
   }
 };
 
 let preview: HTMLAudioElement | null = null;
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+const previewListeners = new Set<(audio: HTMLAudioElement | null) => void>();
+
+const setPreview = (audio: HTMLAudioElement | null) => {
+  preview = audio;
+  previewListeners.forEach((listener) => listener(audio));
+};
+
+/** O editor desenha a agulha do que esta tocando no "Ouvir". */
+export const subscribePreview = (listener: (audio: HTMLAudioElement | null) => void) => {
+  previewListeners.add(listener);
+  return () => previewListeners.delete(listener);
+};
 
 export const stopPreview = () => {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = null;
   if (!preview) return;
   silence([preview]);
-  preview = null;
+  setPreview(null);
 };
 
 /** Ouvir antes de salvar: so no retorno (ou saida padrao), nunca no microfone. */
@@ -234,6 +295,7 @@ export const playPreview = async (
   url: string,
   volume: number,
   settings: SoundboardSettings,
+  range: SoundRange = { start: 0, end: null },
 ) => {
   stopPreview();
   const devices = await listAudioOutputs();
@@ -241,16 +303,23 @@ export const playPreview = async (
     url,
     resolveMonitorDeviceId(devices, settings),
     volume * settings.monitorVolume,
+    range.start,
   );
-  preview = audio;
+  setPreview(audio);
   audio.addEventListener("ended", () => {
-    if (preview === audio) preview = null;
+    if (preview === audio) stopPreview();
   });
   await audio.play();
+  if (preview === audio) {
+    previewTimer = stopAtRangeEnd(audio, range, () => {
+      if (preview === audio) stopPreview();
+    });
+  }
 };
 
 export const previewSavedSound = async (
   sound: SoundItem,
   volume: number,
   settings: SoundboardSettings,
-) => playPreview(await getSoundUrl(sound), volume, settings);
+  range: SoundRange = soundRange(sound),
+) => playPreview(await getSoundUrl(sound), volume, settings, range);

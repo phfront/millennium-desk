@@ -99,6 +99,9 @@ export interface SoundItem {
   gridSlot: number;
   /** Na grade; desligado, o som fica so no catalogo (Ajustes → Sons). */
   active: boolean;
+  /** Recorte, em segundos: toca de trimStart ate trimEnd (null e ate o fim do arquivo). */
+  trimStart: number;
+  trimEnd: number | null;
 }
 
 export interface SoundAudioUpload {
@@ -118,6 +121,9 @@ export interface SaveSoundInput {
   active?: boolean;
   /** Obrigatorio ao criar; ao editar, so quando o arquivo e trocado. */
   audio?: SoundAudioUpload;
+  /** Recorte (ver SoundItem). Sem eles, editar mantem o atual; trocar o arquivo zera. */
+  trimStart?: number;
+  trimEnd?: number | null;
 }
 
 export interface SoundAudioData {

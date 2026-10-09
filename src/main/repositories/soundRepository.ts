@@ -25,10 +25,12 @@ interface SoundRow {
   file_name: string;
   grid_slot: number;
   active: number;
+  trim_start: number;
+  trim_end: number | null;
 }
 
 const SELECT_COLUMNS =
-  "id, name, color, color_2, volume, file_name, grid_slot, active";
+  "id, name, color, color_2, volume, file_name, grid_slot, active, trim_start, trim_end";
 
 const getSoundsDir = () => path.join(getConfiguredUserDataPath(), "sounds");
 
@@ -48,6 +50,8 @@ const toSound = (row: SoundRow): SoundItem => ({
   fileName: row.file_name,
   gridSlot: row.grid_slot,
   active: row.active === 1,
+  trimStart: row.trim_start,
+  trimEnd: row.trim_end,
 });
 
 const selectSound = (id: number): SoundItem => {
@@ -99,6 +103,19 @@ const normalizeInput = (input: SaveSoundInput) => {
   return { name, color, color2, volume };
 };
 
+/** Recorte valido ou o arquivo inteiro: inicio >= 0 e fim (se houver) depois do inicio. */
+const normalizeTrim = (trimStart: unknown, trimEnd: unknown) => {
+  const start =
+    typeof trimStart === "number" && Number.isFinite(trimStart) && trimStart > 0
+      ? trimStart
+      : 0;
+  const end =
+    typeof trimEnd === "number" && Number.isFinite(trimEnd) && trimEnd > start + 0.05
+      ? trimEnd
+      : null;
+  return { trimStart: start, trimEnd: end };
+};
+
 export const listSounds = (): SoundItem[] => {
   const rows = getDatabase()
     .prepare(
@@ -115,11 +132,18 @@ export const saveSound = (input: SaveSoundInput): SoundItem => {
   if (input.id !== undefined) {
     const current = selectSound(input.id);
     const fileName = input.audio ? writeAudioFile(input.audio) : current.fileName;
+    // Sem recorte no pedido: mantem o atual, a nao ser que o arquivo tenha mudado
+    const trim =
+      "trimStart" in input || "trimEnd" in input
+        ? normalizeTrim(input.trimStart, input.trimEnd)
+        : input.audio
+          ? normalizeTrim(0, null)
+          : { trimStart: current.trimStart, trimEnd: current.trimEnd };
     database
       .prepare(
         `UPDATE sounds
          SET name = ?, color = ?, color_2 = ?, volume = ?, file_name = ?,
-             updated_at = datetime('now')
+             trim_start = ?, trim_end = ?, updated_at = datetime('now')
          WHERE id = ?`,
       )
       .run(
@@ -128,6 +152,8 @@ export const saveSound = (input: SaveSoundInput): SoundItem => {
         normalized.color2,
         normalized.volume,
         fileName,
+        trim.trimStart,
+        trim.trimEnd,
         input.id,
       );
     if (fileName !== current.fileName) removeAudioFile(current.fileName);
@@ -150,11 +176,13 @@ export const saveSound = (input: SaveSoundInput): SoundItem => {
   }
 
   const fileName = writeAudioFile(input.audio);
+  const trim = normalizeTrim(input.trimStart, input.trimEnd);
   try {
     const result = database
       .prepare(
-        `INSERT INTO sounds (name, color, color_2, volume, file_name, grid_slot, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sounds
+           (name, color, color_2, volume, file_name, grid_slot, active, trim_start, trim_end)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         normalized.name,
@@ -164,6 +192,8 @@ export const saveSound = (input: SaveSoundInput): SoundItem => {
         fileName,
         slot,
         active ? 1 : 0,
+        trim.trimStart,
+        trim.trimEnd,
       );
     return selectSound(Number(result.lastInsertRowid));
   } catch (error) {

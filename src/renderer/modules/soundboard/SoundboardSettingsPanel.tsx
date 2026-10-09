@@ -12,6 +12,7 @@ import {
   soundSecondColor,
 } from "../../../shared/soundboard";
 import { SoundName } from "./SoundTileParts";
+import { SoundTrimmer } from "./SoundTrimmer";
 import { soundTileStyle } from "./soundLook";
 import {
   forgetSoundAudio,
@@ -41,6 +42,9 @@ interface SoundForm {
   file: File | null;
   /** Nome do arquivo ja salvo, so para exibir. */
   savedFileName: string | null;
+  /** Recorte em segundos; trimEnd null e ate o fim. */
+  trimStart: number;
+  trimEnd: number | null;
 }
 
 const EMPTY_FORM: SoundForm = {
@@ -51,6 +55,8 @@ const EMPTY_FORM: SoundForm = {
   gridSlot: null,
   file: null,
   savedFileName: null,
+  trimStart: 0,
+  trimEnd: null,
 };
 
 /** Arraste na grade de sons: o que a tela mostra. */
@@ -201,6 +207,8 @@ export function SoundboardSettingsPanel({
       gridSlot: sound.active ? sound.gridSlot : null,
       file: null,
       savedFileName: sound.fileName,
+      trimStart: sound.trimStart,
+      trimEnd: sound.trimEnd,
     });
     setError(null);
     setEditorOpen(true);
@@ -247,20 +255,25 @@ export function SoundboardSettingsPanel({
       ...current,
       file,
       name: current.name.trim() ? current.name : fileBaseName(file.name),
+      // Arquivo novo: o recorte do anterior nao vale para ele
+      trimStart: 0,
+      trimEnd: null,
     }));
   };
 
   const preview = async () => {
+    // Ouve so o trecho recortado (ainda nao salvo)
+    const range = { start: form.trimStart, end: form.trimEnd };
     try {
       if (form.file) {
         stopPreview();
         releasePreviewUrl();
         previewUrlRef.current = URL.createObjectURL(form.file);
-        await playPreview(previewUrlRef.current, form.volume, settings);
+        await playPreview(previewUrlRef.current, form.volume, settings, range);
         return;
       }
       const saved = sounds.find((sound) => sound.id === form.id);
-      if (saved) await previewSavedSound(saved, form.volume, settings);
+      if (saved) await previewSavedSound(saved, form.volume, settings, range);
     } catch (previewError) {
       setError(
         previewError instanceof Error
@@ -300,6 +313,8 @@ export function SoundboardSettingsPanel({
         // abaixo, tirando o ocupante
         active: form.id === undefined ? target !== null && !occupant : undefined,
         audio,
+        trimStart: form.trimStart,
+        trimEnd: form.trimEnd,
       });
       if (target === null) {
         if (saved.active) await onSetActive(saved.id, false);
@@ -595,6 +610,14 @@ export function SoundboardSettingsPanel({
               )}
             </div>
           </div>
+          <SoundTrimmer
+            source={form.file ?? sounds.find((sound) => sound.id === form.id) ?? null}
+            trimStart={form.trimStart}
+            trimEnd={form.trimEnd}
+            onChange={(trimStart, trimEnd) =>
+              setForm((current) => ({ ...current, trimStart, trimEnd }))
+            }
+          />
           <label>
             <span>Nome</span>
             <input
