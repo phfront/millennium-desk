@@ -199,7 +199,7 @@ const api: ElectronControlApi = {
     sync: (surface: ShelloSurface) => ipcRenderer.invoke("shello:sync", surface),
     setDrawerOpen: (open: boolean) =>
       ipcRenderer.invoke("shello:set-drawer-open", open),
-    reload: () => ipcRenderer.invoke("shello:reload"),
+    reload: () => ipcRenderer.invoke("shello:reload") as Promise<boolean>,
     capturePreview: () =>
       ipcRenderer.invoke("shello:capture-preview") as Promise<string | null>,
     getState: () => ipcRenderer.invoke("shello:get-state") as Promise<ShelloState>,

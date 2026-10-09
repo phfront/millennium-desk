@@ -575,7 +575,8 @@ export interface ElectronControlApi {
   shello: {
     sync(surface: ShelloSurface): Promise<void>;
     setDrawerOpen(open: boolean): Promise<void>;
-    reload(): Promise<void>;
+    /** false: o servidor continua fora do ar. */
+    reload(): Promise<boolean>;
     capturePreview(): Promise<string | null>;
     getState(): Promise<ShelloState>;
     onState(callback: (state: ShelloState) => void): () => void;

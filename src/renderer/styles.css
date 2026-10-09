@@ -2885,6 +2885,7 @@ button.task-rollover-pill:hover {
 }
 
 .shello-slot {
+  container-type: size;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -2898,51 +2899,199 @@ button.task-rollover-pill:hover {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 24px;
   color: #e6e8ec;
   text-align: center;
 }
 
-.shello-notice > span:not(.shello-notice-mark) {
-  max-width: 34ch;
+/* Fora do ar: um brilho quente vindo de cima, para nao parecer so um buraco escuro */
+.shello-notice.is-offline {
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(217, 119, 87, .14), transparent 70%),
+    #0f1115;
+}
+
+.shello-notice-body {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.shello-notice-body strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.shello-notice-text {
+  max-width: 38ch;
   color: #8b92a1;
   font-size: 13px;
+  line-height: 1.45;
 }
 
 .shello-notice-mark {
+  position: relative;
   display: grid;
   place-items: center;
   width: 46px;
   height: 46px;
-  margin-bottom: 4px;
   border-radius: 13px;
   color: #1a0f0a;
   background: #d97757;
   font: 800 16px "Cascadia Code", Consolas, monospace;
 }
 
+.shello-notice.is-offline .shello-notice-mark {
+  color: #9aa0ab;
+  background: #22262f;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+}
+
+/* Bolinha de "desligado" no canto da marca */
+.shello-notice.is-offline .shello-notice-mark::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f07178;
+  box-shadow: 0 0 0 3px #0f1115;
+}
+
+.shello-notice-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  color: #aab0bc;
+  font-size: 12px;
+}
+
+.shello-notice-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5c07b;
+  animation: shello-status-pulse 1.8s ease-in-out infinite;
+}
+
+.shello-notice-status.is-down {
+  color: #f0a0a5;
+}
+
+.shello-notice-status.is-down i {
+  background: #f07178;
+}
+
+@keyframes shello-status-pulse {
+  50% {
+    opacity: .3;
+    transform: scale(.7);
+  }
+}
+
 .shello-notice-actions {
   display: flex;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .shello-notice-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid #2a2f3a;
   border-radius: 10px;
   color: #e6e8ec;
   background: #181b22;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.shello-notice-actions button:first-child {
+.shello-notice-actions button:hover:not(:disabled) {
+  background: #20242d;
+}
+
+.shello-notice-actions button.is-primary {
   border-color: transparent;
   color: #1a0f0a;
   background: #d97757;
+}
+
+.shello-notice-actions button.is-primary:hover:not(:disabled) {
+  background: #e58a6b;
+}
+
+.shello-notice-actions button:disabled {
+  cursor: progress;
+  opacity: .8;
+}
+
+.shello-notice-actions svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shello-notice-actions svg.is-spinning {
+  animation: shello-spin .8s linear infinite;
+}
+
+@keyframes shello-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Faixa baixa (o modulo em tira): marca, titulo e botoes numa linha so */
+@container (max-height: 230px) {
+  .shello-notice {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    text-align: left;
+  }
+
+  .shello-notice-body {
+    justify-items: start;
+    gap: 3px;
+  }
+
+  .shello-notice-text {
+    display: none;
+  }
+
+  .shello-notice-actions {
+    margin-top: 0;
+  }
+}
+
+@container (max-height: 230px) and (max-width: 420px) {
+  .shello-notice-mark {
+    display: none;
+  }
+
+  .shello-notice-actions button:not(.is-primary) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shello-notice-status i,
+  .shello-notice-actions svg.is-spinning {
+    animation: none;
+  }
 }
 
 .shello-mode-segmented {

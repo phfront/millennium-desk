@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 
 // Modulo da grade: so o espaco onde o processo principal poe a view do Shello (o Resumo,
 // /?embed#resumo). O DOM aparece quando a view nao esta ali: edicao da grade, Shello fora do
@@ -20,14 +20,32 @@ export const ShelloModule = memo(function ShelloModule({
   offline: boolean;
   drawerMode: boolean;
   url: string;
-  onRetry: () => void;
+  onRetry: () => Promise<boolean>;
   onConfigure: () => void;
 }) {
   const inElectron = navigator.userAgent.includes("Electron");
+  const [checking, setChecking] = useState(false);
+  const [stillDown, setStillDown] = useState(false);
+
+  // Voltou (ou caiu de novo): o "ainda fora do ar" do ultimo clique nao vale mais
+  useEffect(() => setStillDown(false), [offline]);
+
+  const retry = async () => {
+    if (checking) return;
+    setChecking(true);
+    setStillDown(false);
+    try {
+      setStillDown(!(await onRetry()));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const showOffline = inElectron && offline && !drawerMode;
   const notice = drawerMode
     ? {
         title: "Shello na gaveta lateral",
-        text: "Este modulo esta configurado para abrir pela aba na borda da tela.",
+        text: "Este módulo está configurado para abrir pela aba na borda da tela.",
       }
     : !inElectron
       ? {
@@ -37,7 +55,7 @@ export const ShelloModule = memo(function ShelloModule({
       : offline
         ? {
             title: "Shello fora do ar",
-            text: `Nao foi possivel abrir ${url}. Rode "shello" no terminal; o modulo tenta de novo sozinho.`,
+            text: `Nada respondeu em ${url.replace(/^https?:\/\//, "")}. Rode "shello" no terminal: o módulo volta sozinho quando o servidor subir.`,
           }
         : null;
 
@@ -53,16 +71,43 @@ export const ShelloModule = memo(function ShelloModule({
           </>
         )}
         {!editMode && notice && (
-          <div className="shello-notice">
+          <div className={`shello-notice${showOffline ? " is-offline" : ""}`}>
             <span className="shello-notice-mark" aria-hidden="true">
               &gt;_
             </span>
-            <strong>{notice.title}</strong>
-            <span>{notice.text}</span>
+            <div className="shello-notice-body">
+              <strong>{notice.title}</strong>
+              <span className="shello-notice-text">{notice.text}</span>
+              {showOffline && (
+                <span
+                  className={`shello-notice-status${stillDown ? " is-down" : ""}`}
+                  role="status"
+                >
+                  <i aria-hidden="true" />
+                  {checking
+                    ? "Procurando o servidor…"
+                    : stillDown
+                      ? "Ainda fora do ar. Sigo verificando sozinho."
+                      : "Verificando a cada 5 segundos"}
+                </span>
+              )}
+            </div>
             <div className="shello-notice-actions">
-              {offline && !drawerMode && (
-                <button type="button" onClick={onRetry}>
-                  Tentar de novo
+              {showOffline && (
+                <button
+                  type="button"
+                  className="is-primary"
+                  onClick={retry}
+                  disabled={checking}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    className={checking ? "is-spinning" : undefined}
+                  >
+                    <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" />
+                  </svg>
+                  Recarregar
                 </button>
               )}
               <button type="button" onClick={onConfigure}>

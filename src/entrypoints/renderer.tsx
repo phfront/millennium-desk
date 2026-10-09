@@ -736,7 +736,7 @@ if (!window.electronControl) {
     shello: {
       sync: async () => undefined,
       setDrawerOpen: async () => undefined,
-      reload: async () => undefined,
+      reload: async () => false,
       capturePreview: async () => null,
       getState: async () => ({ waiting: 0, offline: false, drawerOpen: false }),
       onState: () => () => undefined,

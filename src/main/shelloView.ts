@@ -1,4 +1,4 @@
-import { ipcMain, shell, WebContentsView } from "electron";
+import { ipcMain, net, shell, WebContentsView } from "electron";
 import {
   captureEmbeddedWebPreview,
   createEmbeddedWebView,
@@ -26,13 +26,14 @@ const DRAWER_MAX_WIDTH = 760;
 const DRAWER_RATIO = 0.42;
 const HANDLE_WIDTH = 34;
 const HANDLE_HEIGHT = 112;
-const RETRY_MS = 10_000;
+const PROBE_MS = 5_000;
+const PROBE_TIMEOUT_MS = 3_000;
 
 let context: ShelloContext | null = null;
 let view: WebContentsView | null = null;
 let handle: WebContentsView | null = null;
 let loadedUrl: string | null = null;
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let probeTimer: ReturnType<typeof setTimeout> | null = null;
 let surface: ShelloSurface = { mode: "grid", bounds: null, visible: false };
 let state: ShelloState = { waiting: 0, offline: false, drawerOpen: false };
 const attached = new Set<WebContentsView>();
@@ -68,23 +69,54 @@ const setState = (patch: Partial<ShelloState>) => {
 
 // ---------- view do Shello ----------
 
-const clearRetry = () => {
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
-};
-
 const retryNow = () => {
-  clearRetry();
   if (!view || view.webContents.isDestroyed()) return;
+  const contents = view.webContents;
   loadedUrl = targetUrl();
-  void view.webContents.loadURL(loadedUrl).catch(() => {});
+  // Mesmo endereco ja aberto: loadURL com o #resumo vira so navegacao de ancora e a pagina
+  // (morta com o servidor que caiu) nao recarrega
+  if (contents.getURL() === loadedUrl) contents.reload();
+  else void contents.loadURL(loadedUrl).catch(() => {});
 };
 
 const markOffline = () => {
-  setState({ offline: true, waiting: 0 });
-  clearRetry();
-  retryTimer = setTimeout(retryNow, RETRY_MS);
+  if (!state.offline || state.waiting) setState({ offline: true, waiting: 0 });
   apply();
+};
+
+// Qualquer resposta HTTP conta como no ar (a raiz e publica); so erro de rede e fora do ar
+const serverUp = () =>
+  net
+    .fetch(`${baseUrl()}/`, {
+      method: "HEAD",
+      cache: "no-store",
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    })
+    .then(
+      () => true,
+      () => false,
+    );
+
+// Vigia o servidor enquanto a view existe. O did-fail-load so pega a navegacao: com o Shello
+// caindo (ou reiniciando) depois da pagina aberta, o modulo ficava escuro para sempre. Caiu:
+// aviso de fora do ar. Voltou: carrega a pagina do zero.
+const probe = async () => {
+  probeTimer = null;
+  if (!view || view.webContents.isDestroyed()) return;
+  const up = await serverUp();
+  if (!view || view.webContents.isDestroyed()) return;
+  if (!up && !state.offline) markOffline();
+  else if (up && state.offline && !view.webContents.isLoading()) retryNow();
+  scheduleProbe();
+};
+
+const scheduleProbe = () => {
+  if (!probeTimer) probeTimer = setTimeout(() => void probe(), PROBE_MS);
+};
+
+const stopProbe = () => {
+  if (probeTimer) clearTimeout(probeTimer);
+  probeTimer = null;
 };
 
 const ensureView = () => {
@@ -121,7 +153,6 @@ const ensureView = () => {
   });
   contents.on("dom-ready", () => {
     if (loadFailed || !isTrusted(contents.getURL())) return;
-    clearRetry();
     if (state.offline) {
       setState({ offline: false });
       apply();
@@ -135,6 +166,7 @@ const ensureView = () => {
   });
 
   view = created;
+  scheduleProbe();
   return created;
 };
 
@@ -453,7 +485,7 @@ export const syncShelloSettings = () => {
 };
 
 export const disposeShello = () => {
-  clearRetry();
+  stopProbe();
   closeModal();
   detach(view);
   detach(handle);
@@ -486,9 +518,19 @@ export const registerShelloIpc = () => {
     apply();
   });
 
-  ipcMain.handle("shello:reload", () => {
-    if (state.offline || !view) retryNow();
-    else view.webContents.reload();
+  // Fora do ar so recarrega se o servidor ja responde: assim o botao sabe dizer "ainda fora"
+  ipcMain.handle("shello:reload", async () => {
+    if (!view || view.webContents.isDestroyed()) {
+      apply();
+      return true;
+    }
+    if (!state.offline) {
+      view.webContents.reload();
+      return true;
+    }
+    if (!(await serverUp())) return false;
+    retryNow();
+    return true;
   });
 
   ipcMain.handle("shello:capture-preview", () =>

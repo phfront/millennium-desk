@@ -1021,6 +1021,7 @@ export function App() {
     () => void window.electronControl.shello.reload(),
     [],
   );
+  const retryShello = useCallback(() => window.electronControl.shello.reload(), []);
 
   // Gaveta: o modulo sai da grade. Grade: volta para ela (no fim; o lugar se ajusta em Editar)
   const updateShelloSettings = (patch: Partial<ShelloSettings>) => {
@@ -1732,7 +1733,7 @@ export function App() {
             offline={shelloState.offline}
             drawerMode={shelloDrawerMode}
             url={shelloSettings.url}
-            onRetry={reloadShello}
+            onRetry={retryShello}
             onConfigure={openShelloSettings}
           />
         );
