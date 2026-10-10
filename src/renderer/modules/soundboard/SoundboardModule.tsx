@@ -20,6 +20,7 @@ import {
   stopSound,
   subscribePlaying,
   toggleSound,
+  type PlayingSound,
 } from "./soundPlayer";
 import type {
   SoundboardSettings,
@@ -78,6 +79,19 @@ export const SoundboardModule = memo(function SoundboardModule({
 }) {
   const { showSnackbar } = useSnackbar();
   const playing = useSyncExternalStore(subscribePlaying, getPlayingSnapshot);
+  // O atraso da barra e medido uma vez por toque: recalcular a cada render muda o delay da
+  // animacao ja rodando e ela pula para a frente (cada som novo adiantava os que tocavam)
+  const fillDelays = useRef(new Map<number, { startedAt: number; delay: number }>());
+  for (const id of fillDelays.current.keys()) {
+    if (!playing.has(id)) fillDelays.current.delete(id);
+  }
+  const fillDelay = (id: number, state: PlayingSound) => {
+    const cached = fillDelays.current.get(id);
+    if (cached?.startedAt === state.startedAt) return cached.delay;
+    const delay = (Date.now() - state.startedAt) / 1000;
+    fillDelays.current.set(id, { startedAt: state.startedAt, delay });
+    return delay;
+  };
   const { columns, rows } = settings.grid;
   const slotCount = columns * rows;
   // Na grade so os ligados; os outros ficam no catalogo, para o "+" de um lugar vazio
@@ -460,7 +474,7 @@ export const SoundboardModule = memo(function SoundboardModule({
                       ? {
                           "--sound-duration": `${state.duration}s`,
                           // A duracao chega depois do play: o progresso comeca do ponto certo
-                          "--sound-delay": `-${(Date.now() - state.startedAt) / 1000}s`,
+                          "--sound-delay": `-${fillDelay(sound.id, state)}s`,
                         }
                       : {}),
                   } as React.CSSProperties
