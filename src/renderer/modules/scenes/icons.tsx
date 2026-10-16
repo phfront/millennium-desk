@@ -10,7 +10,13 @@ const base = {
   "aria-hidden": true,
 };
 
-export const MicIcon = ({ muted = false, size = 15 }: { muted?: boolean; size?: number }) =>
+export const ChevronIcon = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} {...base} strokeWidth={2.6}>
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
+export const MicIcon =({ muted = false, size = 15 }: { muted?: boolean; size?: number }) =>
   muted ? (
     <svg width={size} height={size} {...base}>
       <path d="M3 3l18 18M9 9v2a3 3 0 005.1 2.1M15 9.3V5a3 3 0 00-5.7-1.3M19 11a7 7 0 01-1.3 4M5 11a7 7 0 0010.4 6.1M12 18v4" />

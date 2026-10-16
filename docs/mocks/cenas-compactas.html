@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cenas compactas</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
+<style>
+/* Layout: coluna única; cada variante mostra o card em tamanho real com 3 cenas e com 5 cenas, notas ao lado. */
+:root {
+  --bg: #0b0b0c;
+  --surface: #18181a;
+  --surface-muted: #242426;
+  --text: #f3f3f4;
+  --muted: #a3a3a8;
+  --border: rgba(255, 255, 255, 0.1);
+  --accent: #8c8dff;
+  --warn: #f0b03f;
+  --ok: #4ccb7a;
+  --ink: #101012;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --poster: Anton, Impact, "Arial Narrow", sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f2f4f7; --surface: #ffffff; --surface-muted: #e9edf3; --text: #172033;
+    --muted: #687386; --border: rgba(39, 51, 73, 0.12); --accent: #5b5cf0;
+    --warn: #b97700; --ok: #1f9950; --shadow: 0 18px 50px rgba(31, 39, 60, 0.18);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f2f4f7; --surface: #ffffff; --surface-muted: #e9edf3; --text: #172033;
+  --muted: #687386; --border: rgba(39, 51, 73, 0.12); --accent: #5b5cf0;
+  --warn: #b97700; --ok: #1f9950; --shadow: 0 18px 50px rgba(31, 39, 60, 0.18);
+  color-scheme: light;
+}
+
+body { background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.45; }
+.page { max-width: 880px; margin: 0 auto; padding-inline: 20px; padding-block: 32px 56px; display: flex; flex-direction: column; gap: 28px; }
+h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 64ch; }
+
+.sim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.sim button { font: inherit; color: var(--text); background: var(--surface-muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.sim button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.option { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 28px; align-items: start; border-top: 1px solid var(--border); padding-top: 24px; }
+@media (max-width: 720px) { .option { grid-template-columns: minmax(0, 1fr); } }
+.option h2 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+.option .tag { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.option p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+.option dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+.option dt { color: var(--muted); }
+.option dd { margin: 0; }
+.stages { display: flex; flex-direction: column; gap: 18px; }
+.cap { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.stage { position: relative; }
+.stage[data-open] { min-height: var(--reserve); }
+
+/* ---- card do módulo: os botões encostam nas bordas, como nos Sons ---- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+.head { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 5px 0 12px; border-bottom: 1px solid var(--border); }
+.title { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-right: auto; }
+.ib { position: relative; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; flex: none; }
+.ib:hover { background: var(--surface-muted); color: var(--text); }
+.ib.mic { color: var(--ok); }
+.ib svg, .tool svg { width: 16px; height: 16px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.strip { display: flex; height: 56px; }
+.tile { position: relative; flex: 1 1 0; min-width: 0; display: flex; border-right: 1px solid var(--border);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c1) 18%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--c2) 12%, var(--surface)), var(--surface)); }
+.strip > :last-child { border-right: 0; }
+.tile:hover { filter: brightness(1.08); }
+.tile button { font: inherit; border: 0; background: none; cursor: pointer; padding: 0; color: inherit; }
+.apply { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 6px; padding: 0 9px 8px !important; text-align: left; }
+.name { font-family: var(--poster); font-size: 19px; line-height: 1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--c1) 88%, var(--text)), color-mix(in srgb, var(--c2) 88%, var(--text))); }
+.tile.is-on { background: var(--c1); }
+.tile.is-on .name { background-image: none; color: var(--ink); }
+.more { flex: none; width: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-left: 1px solid var(--border) !important; color: var(--muted) !important; font-size: 10.5px !important; font-weight: 700; }
+.tile.is-on .more { color: var(--ink) !important; border-left-color: color-mix(in srgb, var(--ink) 22%, transparent) !important; }
+.more svg { width: 13px; height: 13px; transition: transform 0.15s; }
+.more[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.tool { flex: none; width: 44px; display: grid; place-items: center; border: 0; border-right: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; position: relative; }
+.tool:hover { background: var(--surface-muted); color: var(--text); }
+.tool.mic { color: var(--ok); }
+
+.dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.ib .dot, .tool .dot { position: absolute; top: 4px; right: 4px; }
+.tool .dot { top: 8px; right: 8px; }
+[data-sim="aviso"] .gear .dot { display: block; }
+.apply .dot { background: var(--ink); margin-bottom: 5px; }
+[data-sim="ajustado"] .tile.is-on .apply .dot { display: block; }
+
+/* o select da última casa */
+.menu { position: absolute; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; z-index: 2; }
+.stage[data-open] .menu { top: auto; }
+.menu .tile { flex: none; height: 42px; border-right: 0; border-bottom: 1px solid var(--border); }
+.menu .tile:last-child { border-bottom: 0; }
+.menu .apply { align-items: center; padding: 0 12px !important; }
+.menu .name { font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { .more svg { transition: none; } }
+</style>
+
+<div class="page" id="page" data-sim="normal">
+  <header>
+    <h1>Cenas compactas</h1>
+    <p class="lede">Botões preenchidos de ponta a ponta, sem borda arredondada nem folga, no mesmo estilo dos Sons. Com até três cenas, são três botões. Com mais de três, a última casa vira um select. Clique para testar.</p>
+  </header>
+
+  <div class="sim" role="group" aria-label="Simular estado">
+    <span>Simular:</span>
+    <button type="button" id="sim-normal" data-sim="normal" aria-pressed="true">tudo certo</button>
+    <button type="button" id="sim-ajustado" data-sim="ajustado" aria-pressed="false">cena ajustada</button>
+    <button type="button" id="sim-aviso" data-sim="aviso" aria-pressed="false">com aviso</button>
+  </div>
+
+  <section class="option">
+    <div class="stages">
+      <div><div class="cap">3 cenas</div><div class="stage" data-mock="head" data-count="3"></div></div>
+      <div><div class="cap">5 cenas, select aberto</div><div class="stage" data-mock="head" data-count="5" data-open style="--reserve: 232px"></div></div>
+    </div>
+    <div>
+      <span class="tag">Opção 1</span>
+      <h2>Com a barra de título</h2>
+      <p>O título, o microfone e a engrenagem ficam numa barra fina em cima. As cenas ocupam a largura toda embaixo.</p>
+      <dl>
+        <dt>Altura</dt><dd>≈ 92px (hoje ≈ 170px)</dd>
+        <dt>Largura por cena</dt><dd>Um terço do card, cabe nome mais longo</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="option">
+    <div class="stages">
+      <div><div class="cap">3 cenas</div><div class="stage" data-mock="row" data-count="3"></div></div>
+      <div><div class="cap">5 cenas, select fechado</div><div class="stage" data-mock="row" data-count="5"></div></div>
+    </div>
+    <div>
+      <span class="tag">Opção 2</span>
+      <h2>Tudo numa linha</h2>
+      <p>Sem título. O microfone e a engrenagem viram dois botões quadrados no fim da mesma faixa.</p>
+      <dl>
+        <dt>Altura</dt><dd>≈ 56px</dd>
+        <dt>Largura por cena</dt><dd>Menor, nomes longos cortam com "…"</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="option">
+    <div>
+      <span class="tag">Como o select funciona</span>
+      <h2>A última casa</h2>
+    </div>
+    <div>
+      <p>Ela mostra uma das cenas que sobraram. Tocar no nome aplica essa cena direto, igual às outras duas. Tocar na setinha abre a lista com as que sobraram, e o número em cima da seta diz quantas estão escondidas.</p>
+      <p>Escolher uma cena na lista aplica e troca o nome da casa, então a última escolhida fica sempre a um toque.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+const ALL = [
+  { id: "reuniao", name: "Reunião", c1: "#ff7a6b", c2: "#ff4f8b" },
+  { id: "dia", name: "Dia a dia", c1: "#4be08a", c2: "#19c2a0" },
+  { id: "caixinha", name: "Caixinha", c1: "#8f8cff", c2: "#5b6bff" },
+  { id: "jogo", name: "Jogo", c1: "#ffb84d", c2: "#ff7a3d" },
+  { id: "live", name: "Live", c1: "#e86bff", c2: "#a04dff" },
+];
+const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3 3.3"/></svg><span class="dot"></span>';
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+
+function tile(s, on, onApply) {
+  const t = document.createElement("div");
+  t.className = "tile" + (on ? " is-on" : "");
+  t.style.setProperty("--c1", s.c1);
+  t.style.setProperty("--c2", s.c2);
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "apply";
+  b.setAttribute("aria-pressed", on);
+  b.innerHTML = '<span class="name"></span><span class="dot"></span>';
+  b.querySelector(".name").textContent = s.name;
+  b.onclick = onApply;
+  t.appendChild(b);
+  return t;
+}
+
+function mount(stage) {
+  const scenes = ALL.slice(0, Number(stage.dataset.count));
+  const withHead = stage.dataset.mock === "head";
+  const overflow = scenes.length > 3 ? scenes.slice(2) : [];
+  const st = { active: "dia", slot: overflow[0]?.id, open: stage.hasAttribute("data-open") };
+
+  function draw() {
+    stage.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "card";
+    if (withHead) {
+      const head = document.createElement("div");
+      head.className = "head";
+      head.innerHTML = '<span class="title">Cenas</span><button type="button" class="ib mic" aria-label="Mutar minha voz">' + MIC + '</button><button type="button" class="ib gear" aria-label="Abrir o controle de áudio">' + GEAR + "</button>";
+      card.appendChild(head);
+    }
+    const strip = document.createElement("div");
+    strip.className = "strip";
+    const pick = (id) => () => { st.active = id; draw(); };
+    const fixed = overflow.length ? scenes.slice(0, 2) : scenes;
+    fixed.forEach((s) => strip.appendChild(tile(s, s.id === st.active, pick(s.id))));
+
+    let slotEl = null;
+    if (overflow.length) {
+      const s = overflow.find((o) => o.id === st.slot);
+      slotEl = tile(s, s.id === st.active, pick(s.id));
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "more";
+      more.setAttribute("aria-expanded", st.open);
+      more.setAttribute("aria-label", "Ver as outras cenas");
+      more.innerHTML = "<span>+" + (overflow.length - 1) + "</span>" + CHEV;
+      more.onclick = () => { st.open = !st.open; draw(); };
+      slotEl.appendChild(more);
+      strip.appendChild(slotEl);
+    }
+    if (!withHead) {
+      const mic = document.createElement("button");
+      mic.type = "button"; mic.className = "tool mic"; mic.setAttribute("aria-label", "Mutar minha voz"); mic.innerHTML = MIC;
+      const gear = document.createElement("button");
+      gear.type = "button"; gear.className = "tool gear"; gear.setAttribute("aria-label", "Abrir o controle de áudio"); gear.innerHTML = GEAR;
+      strip.append(mic, gear);
+    }
+    card.appendChild(strip);
+    stage.appendChild(card);
+
+    if (slotEl && st.open) {
+      const menu = document.createElement("div");
+      menu.className = "menu";
+      overflow.forEach((s) => menu.appendChild(tile(s, s.id === st.active, () => { st.active = s.id; st.slot = s.id; st.open = false; draw(); })));
+      stage.appendChild(menu);
+      const w = Math.max(slotEl.offsetWidth, 170);
+      const left = Math.min(slotEl.offsetLeft, stage.offsetWidth - w);
+      menu.style.width = w + "px";
+      menu.style.left = Math.max(0, left) + "px";
+      menu.style.top = card.offsetHeight + 4 + "px";
+    }
+  }
+  draw();
+}
+document.querySelectorAll("[data-mock]").forEach(mount);
+
+const page = document.getElementById("page");
+document.querySelectorAll(".sim button").forEach((b) => {
+  b.onclick = () => {
+    page.dataset.sim = b.dataset.sim;
+    document.querySelectorAll(".sim button").forEach((o) => o.setAttribute("aria-pressed", o === b));
+  };
+});
+</script>

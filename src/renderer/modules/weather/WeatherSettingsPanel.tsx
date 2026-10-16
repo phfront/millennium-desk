@@ -3,6 +3,10 @@ import type {
   TemperatureUnit,
   WeatherLocation,
 } from "../../../shared/contracts";
+import {
+  CarouselGroupChip,
+  CarouselIntervalSetting,
+} from "../../components/Carousel";
 
 const formatLocation = (location: WeatherLocation) =>
   [location.region, location.country].filter(Boolean).join(", ");
@@ -14,15 +18,18 @@ export function WeatherSettingsPanel({
   location,
   savedLocations,
   temperatureUnit,
+  carouselSeconds,
   onChange,
 }: {
   location: WeatherLocation;
   savedLocations: WeatherLocation[];
   temperatureUnit: TemperatureUnit;
+  carouselSeconds: number;
   onChange: (value: {
     location?: WeatherLocation;
     temperatureUnit?: TemperatureUnit;
     savedLocations?: WeatherLocation[];
+    carouselSeconds?: number;
   }) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -89,6 +96,20 @@ export function WeatherSettingsPanel({
     setEditingId(null);
   };
 
+  const changeGroup = (id: number, group: number | undefined) => {
+    const nextSavedLocations = savedLocations.map((item) => {
+      if (item.id !== id) return item;
+      const { group: _group, ...rest } = item;
+      return group === undefined ? rest : { ...rest, group };
+    });
+    onChange({
+      location:
+        nextSavedLocations.find((item) => item.id === location.id) ?? location,
+      savedLocations: nextSavedLocations,
+      temperatureUnit,
+    });
+  };
+
   const removeLocation = (id: number) => {
     const nextSavedLocations = savedLocations.filter((item) => item.id !== id);
     if (nextSavedLocations.length === 0) return;
@@ -106,7 +127,8 @@ export function WeatherSettingsPanel({
         <h3>Locais salvos</h3>
         <p className="muted">
           Adicione cidades aqui e troque entre elas pelo ícone de local no
-          módulo de clima.
+          módulo de clima. Toque em "Fixo" para colocar a cidade em um grupo:
+          as do mesmo grupo dividem uma linha e se revezam em carrossel.
         </p>
         {savedLocations.length > 0 ? (
           <div className="weather-saved-locations">
@@ -151,6 +173,11 @@ export function WeatherSettingsPanel({
                       </span>
                     </button>
                   )}
+                  <CarouselGroupChip
+                    name={savedLocation.label ?? savedLocation.name}
+                    group={savedLocation.group}
+                    onChange={(group) => changeGroup(savedLocation.id, group)}
+                  />
                   <button
                     className="weather-saved-location-rename-toggle"
                     aria-label={`Renomear ${savedLocation.name}`}
@@ -196,6 +223,16 @@ export function WeatherSettingsPanel({
             ))}
           </div>
         )}
+      </section>
+      <section className="setting-group">
+        <h3>Carrossel</h3>
+        <p className="muted">
+          Tempo que cada cidade de um grupo fica na tela.
+        </p>
+        <CarouselIntervalSetting
+          seconds={carouselSeconds}
+          onChange={(seconds) => onChange({ carouselSeconds: seconds })}
+        />
       </section>
       <section className="setting-group">
         <h3>Unidade</h3>

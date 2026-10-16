@@ -146,6 +146,8 @@ export interface SoundboardSettings {
   /** Volume geral no retorno, de 0 a 1. */
   monitorVolume: number;
   grid: ShortcutGridSettings;
+  /** Trava a grade sozinha depois deste tempo sem mexer nela; 0 desliga. */
+  autoLockSeconds: number;
 }
 
 export interface SystemStatus {
@@ -198,6 +200,11 @@ export interface QuoteAssetOption {
 export type DashboardLayoutNode =
   | { type: "module"; id: DashboardModuleId }
   | {
+      type: "stack";
+      modules: DashboardModuleId[];
+      activeId: DashboardModuleId;
+    }
+  | {
       type: "split";
       direction: "row" | "column";
       ratio: number;
@@ -223,6 +230,8 @@ export interface WeatherLocation {
   name: string;
   /** Apelido definido pelo usuario; substitui name apenas na exibicao. */
   label?: string;
+  /** Grupo de carrossel (1..N); sem grupo o local fica fixo na lista. */
+  group?: number;
   region: string;
   country: string;
   latitude: number;
@@ -264,6 +273,9 @@ export interface DashboardProfile {
   shortcutGrid: ShortcutGridSettings;
 }
 
+/** Posicao do dock de aplicativos dentro do modulo Smart TV. */
+export type MediaDockPosition = "bottom" | "top" | "left" | "right";
+
 export interface AppSettings {
   theme: ThemePreference;
   accentColor: string;
@@ -278,10 +290,14 @@ export interface AppSettings {
   weatherLocation: WeatherLocation | null;
   weatherSavedLocations: WeatherLocation[];
   weatherTemperatureUnit: TemperatureUnit;
+  /** Segundos que cada local de um grupo de carrossel fica na tela. */
+  weatherCarouselSeconds: number;
   dashboardLayout: DashboardLayoutNode | null;
   activeMediaApp: MediaAppId | null;
   /** Apps ocultos no dock do hub de midia (permanecem estacionados em memoria). */
   hiddenMediaAppIds: MediaAppId[];
+  /** Posicao do dock do hub de midia. */
+  mediaDockPosition: MediaDockPosition;
   shortcutGrid: ShortcutGridSettings;
   /** Preferencias visuais e de ordenacao do modulo de tarefas. */
   taskList: TaskListSettings;
@@ -289,6 +305,10 @@ export interface AppSettings {
   quoteAssets: string[];
   /** Moedas de exibicao (1 ou 2; a segunda aparece entre parenteses). */
   quoteDisplayCurrencies: string[];
+  /** Grupo de carrossel de cada ativo (codigo -> 1..N); fora daqui e fixo. */
+  quoteAssetGroups: Record<string, number>;
+  /** Segundos que cada ativo de um grupo de carrossel fica na tela. */
+  quoteCarouselSeconds: number;
   activeProfileId: string;
   dashboardProfiles: DashboardProfile[];
   /** Painel do Claude Code (Shello / Claude Web) exibido no Desk. */

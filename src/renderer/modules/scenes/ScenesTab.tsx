@@ -93,7 +93,7 @@ export function ScenesTab({
     <>
       <ControlSection
         title="Suas cenas"
-        description={`As ${SCENES_IN_CARD} primeiras aparecem no quadradinho. Toque numa para editar.`}
+        description={`O quadradinho tem ${SCENES_IN_CARD} botões; com mais cenas, o último vira uma lista. Toque numa para editar.`}
       >
         <div className="control-scene-list">
           {settings.scenes.map((item, index) => (
@@ -114,7 +114,9 @@ export function ScenesTab({
                 {item.emoji}
               </span>
               {item.name}
-              {index >= SCENES_IN_CARD && <small>fora do quadradinho</small>}
+              {settings.scenes.length > SCENES_IN_CARD && index >= SCENES_IN_CARD - 1 && (
+                <small>na lista</small>
+              )}
             </button>
           ))}
           <button type="button" className="control-scene-chip control-scene-chip--add" onClick={add}>

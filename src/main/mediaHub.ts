@@ -419,6 +419,10 @@ export const registerMediaIpc = () => {
   });
 
   ipcMain.handle("media:set-visible", (_event, visible: boolean) => {
+    // O app da tela estava em uso ate agora: sem isto, o ultimo uso dele ficava na hora em que
+    // apareceu e esconder o hub (um menu aberto por cima) o descartava se fazia 5 min, e a
+    // pagina recarregava do zero ao voltar
+    if (hubVisible && !visible && runtimes.has(activeAppId)) touchRuntime(activeAppId);
     hubVisible = visible;
     if (!visible) {
       suspendAllMediaApps();

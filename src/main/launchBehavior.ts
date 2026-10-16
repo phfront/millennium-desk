@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { app, type BrowserWindow, screen, type Display } from "electron";
 import type { PreferredDisplay } from "../shared/contracts";
 
@@ -6,6 +8,15 @@ export const syncLaunchAtStartup = (enabled: boolean) => {
   // Em dev o execPath e o electron.exe do node_modules: registrar isso na
   // inicializacao do sistema abriria o Electron puro no login.
   if (!app.isPackaged) return;
+  // Build empacotado rodando direto do out/ (sem instalador) tambem conta como
+  // empacotado e se registraria com outro nome, abrindo um segundo Desk no
+  // login. So a copia instalada pelo Squirrel tem o Update.exe na pasta acima.
+  if (
+    process.platform === "win32" &&
+    !existsSync(path.resolve(path.dirname(process.execPath), "..", "Update.exe"))
+  ) {
+    return;
+  }
 
   app.setLoginItemSettings({
     openAtLogin: enabled,

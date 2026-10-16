@@ -1,6 +1,9 @@
 import type { RefObject } from "react";
 import { memo, useEffect, useRef, useState } from "react";
-import type { MediaPowerState } from "../../../shared/contracts";
+import type {
+  MediaDockPosition,
+  MediaPowerState,
+} from "../../../shared/contracts";
 import { MEDIA_APPS, type MediaAppId } from "../../../shared/mediaApps";
 import type { SpotifyLayoutMode } from "../../../shared/spotifyLayout";
 import { MediaAppIcon } from "./MediaAppIcon";
@@ -18,6 +21,7 @@ export const MediaModule = memo(function MediaModule({
   editPreview,
   activeAppId,
   hiddenAppIds,
+  dockPosition,
   layoutMode,
   onAppChange,
   onReload,
@@ -31,6 +35,7 @@ export const MediaModule = memo(function MediaModule({
   editPreview: string | null;
   activeAppId: MediaAppId;
   hiddenAppIds: MediaAppId[];
+  dockPosition: MediaDockPosition;
   layoutMode: SpotifyLayoutMode;
   onAppChange: (appId: MediaAppId) => void;
   onReload: () => void;
@@ -155,7 +160,7 @@ export const MediaModule = memo(function MediaModule({
         </div>
       </div>
 
-      <div className="media-stage">
+      <div className={`media-stage media-stage--${dockPosition}`}>
         <div className="media-slot" ref={slotRef}>
           {editMode && (
             <>

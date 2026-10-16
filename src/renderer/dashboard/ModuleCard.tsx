@@ -22,6 +22,7 @@ const DROP_LABELS: Record<DropPlacement, string> = {
   right: "Encaixar à direita",
   top: "Encaixar acima",
   bottom: "Encaixar abaixo",
+  center: "Agrupar no mesmo espaço",
 };
 
 const MODULE_EDIT_META: Record<
@@ -72,11 +73,20 @@ const getDropIndicatorBounds = (
         width: innerWidth,
         height: halfHeight,
       };
+    case "center":
+      return {
+        left: inset + innerWidth * 0.16,
+        top: inset + innerHeight * 0.16,
+        width: innerWidth * 0.68,
+        height: innerHeight * 0.68,
+      };
   }
 };
 
 export interface ModuleLayout {
   id: ModuleId;
+  moduleIds: ModuleId[];
+  layoutKey: string;
   x: number;
   y: number;
   width: number;
@@ -92,6 +102,8 @@ export function ModuleCard({
   dropPlacement,
   onDragStateChange,
   onPlace,
+  onActivate,
+  onDetach,
   onHide,
   onConfigure,
   expanded = false,
@@ -113,6 +125,8 @@ export function ModuleCard({
     target: ModuleId,
     placement: DropPlacement,
   ) => void;
+  onActivate: (id: ModuleId) => void;
+  onDetach: (id: ModuleId) => void;
   onHide: (id: ModuleId) => void;
   onConfigure: (id: ModuleId) => void;
   expanded?: boolean;
@@ -130,6 +144,16 @@ export function ModuleCard({
       return { targetId: null, placement: null };
     }
     const rect = target.getBoundingClientRect();
+    const relativeX = (event.clientX - rect.left) / rect.width;
+    const relativeY = (event.clientY - rect.top) / rect.height;
+    if (
+      relativeX >= 0.28 &&
+      relativeX <= 0.72 &&
+      relativeY >= 0.28 &&
+      relativeY <= 0.72
+    ) {
+      return { targetId, placement: "center" as const };
+    }
     const distances = {
       left: event.clientX - rect.left,
       right: rect.right - event.clientX,
@@ -198,6 +222,21 @@ export function ModuleCard({
           </motion.div>
         )}
       </AnimatePresence>
+      {layout.moduleIds.length > 1 && (
+        <nav className="module-stack-tabs" aria-label="Modulos neste espaco">
+          {layout.moduleIds.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={id === layout.id ? "active" : ""}
+              aria-pressed={id === layout.id}
+              onClick={() => onActivate(id)}
+            >
+              {MODULE_EDIT_META[id].title}
+            </button>
+          ))}
+        </nav>
+      )}
       {editMode && (
         <>
           <div className="module-edit-overlay" />
@@ -232,6 +271,15 @@ export function ModuleCard({
                 }}
                 onPointerCancel={() => onDragStateChange(null, null, null)}
               />
+              {layout.moduleIds.length > 1 && (
+                <button
+                  type="button"
+                  className="module-edit-icon-button module-detach-button"
+                  aria-label={`Separar modulo ${layout.id} do grupo`}
+                  title="Separar do grupo"
+                  onClick={() => onDetach(layout.id)}
+                />
+              )}
               <button
                 type="button"
                 className="module-edit-icon-button module-config-edit-button"
@@ -250,7 +298,7 @@ export function ModuleCard({
           </div>
         </>
       )}
-      {children}
+      <div className="module-card-content">{children}</div>
     </motion.article>
   );
 }

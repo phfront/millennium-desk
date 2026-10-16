@@ -4,6 +4,7 @@ import {
   DEFAULT_SOUND_COLOR,
   DEFAULT_SOUND_COLOR2,
   SOUND_AUDIO_EXTENSIONS,
+  SOUND_AUTO_LOCK_OPTIONS,
   SOUND_GRID_MAX_COLUMNS,
   SOUND_GRID_MAX_ROWS,
   SOUND_MAX_BYTES,
@@ -859,6 +860,30 @@ export function SoundboardSettingsPanel({
             </label>
           </>
         )}
+      </section>
+
+      <section className="setting-group">
+        <h3>Trava automática</h3>
+        <p className="muted">
+          Trava a grade depois de um tempo sem tocar nela. Travada, segure em qualquer
+          lugar do módulo para destravar. Ligada, o app também já abre travado.
+        </p>
+        <div className="segmented">
+          {SOUND_AUTO_LOCK_OPTIONS.map((seconds) => (
+            <button
+              key={seconds}
+              type="button"
+              className={settings.autoLockSeconds === seconds ? "selected" : ""}
+              onClick={() => void onSettingsChange({ autoLockSeconds: seconds })}
+            >
+              {seconds === 0
+                ? "Desligada"
+                : seconds < 60
+                  ? `${seconds} s`
+                  : `${seconds / 60} min`}
+            </button>
+          ))}
+        </div>
       </section>
 
       <section className="setting-group shortcut-settings-list">

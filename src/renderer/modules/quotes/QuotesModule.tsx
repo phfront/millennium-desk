@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useState } from "react";
 import type { QuoteItem, QuotesSnapshot } from "../../../shared/contracts";
+import { buildCarouselSlots } from "../../../shared/carousel";
+import { CarouselSlot, useCarouselTick } from "../../components/Carousel";
 import { QuoteAssetIcon } from "./QuoteAssetIcon";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
@@ -18,13 +20,19 @@ const formatPct = (pctChange: number) =>
     maximumFractionDigits: 2,
   })}%`;
 
-function QuoteRow({ quote }: { quote: QuoteItem }) {
+function QuoteRow({
+  quote,
+  as: Tag = "li",
+}: {
+  quote: QuoteItem;
+  as?: "li" | "div";
+}) {
   const trend =
     quote.pctChange > 0 ? "up" : quote.pctChange < 0 ? "down" : "flat";
   const [primary, secondary] = quote.values;
 
   return (
-    <li className="quote-row" title={quote.label}>
+    <Tag className="quote-row" title={quote.label}>
       <QuoteAssetIcon code={quote.code} />
       <div className="quote-code">
         <strong>{quote.code}</strong>
@@ -41,16 +49,20 @@ function QuoteRow({ quote }: { quote: QuoteItem }) {
           {formatPct(quote.pctChange)}
         </small>
       </div>
-    </li>
+    </Tag>
   );
 }
 
 export const QuotesModule = memo(function QuotesModule({
   assets,
   displayCurrencies,
+  assetGroups,
+  carouselSeconds,
 }: {
   assets: string[];
   displayCurrencies: string[];
+  assetGroups: Record<string, number>;
+  carouselSeconds: number;
 }) {
   const [snapshot, setSnapshot] = useState<QuotesSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +91,16 @@ export const QuotesModule = memo(function QuotesModule({
     return () => window.clearInterval(timer);
   }, [loadQuotes]);
 
+  const slots = buildCarouselSlots(
+    snapshot?.quotes ?? [],
+    (quote) => assetGroups[quote.code],
+    (quote) => quote.code,
+  );
+  const tick = useCarouselTick(
+    carouselSeconds,
+    slots.some((slot) => slot.items.length > 1),
+  );
+
   return (
     <div className="module-content quotes-module">
       <div className="module-heading">
@@ -106,9 +128,21 @@ export const QuotesModule = memo(function QuotesModule({
 
         {snapshot && (
           <ul className="quote-list">
-            {snapshot.quotes.map((quote) => (
-              <QuoteRow key={quote.code} quote={quote} />
-            ))}
+            {slots.map((slot) =>
+              slot.items.length === 1 ? (
+                <QuoteRow key={slot.key} quote={slot.items[0]} />
+              ) : (
+                <CarouselSlot
+                  key={slot.key}
+                  as="li"
+                  className="quote-carousel"
+                  items={slot.items}
+                  tick={tick}
+                  keyOf={(quote) => quote.code}
+                  render={(quote) => <QuoteRow quote={quote} as="div" />}
+                />
+              ),
+            )}
           </ul>
         )}
       </div>

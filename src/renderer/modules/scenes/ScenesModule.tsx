@@ -1,20 +1,25 @@
-import { memo } from "react";
+import { memo, useRef, useState } from "react";
 import {
   SCENES_IN_CARD,
   resolveDevices,
-  shortDeviceName,
   voiceStatus,
   type AudioControlSettings,
   type AudioScene,
 } from "../../../shared/audioControl";
 import type { SoundboardSettings } from "../../../shared/contracts";
-import { shortcutTileStyle } from "../shortcuts/shortcutColors";
+import { SoundPopover } from "../soundboard/SoundPopover";
+import { SoundName } from "../soundboard/SoundTileParts";
+import { soundTileStyle } from "../soundboard/soundLook";
 import { audioAlerts } from "./alerts";
 import { useAudioState } from "./audioStore";
-import { MicIcon, HeadphonesIcon, MoonIcon, GearIcon, WarningIcon } from "./icons";
-import { sceneMatches, sceneSummary, voiceLabel } from "./sceneLogic";
+import { ChevronIcon, MicIcon, GearIcon } from "./icons";
+import { sceneMatches, sceneSummary } from "./sceneLogic";
 
-/** Quadradinho de cenas: as cenas a um toque, o mute da voz e a engrenagem do Controle. */
+/**
+ * Quadradinho de cenas (docs/mocks/cenas-compactas.html, opcao 1): a barra com o mute da voz e a engrenagem do Controle e, embaixo, as cenas
+ * a um toque, no estilo dos botoes dos Sons. Com mais de SCENES_IN_CARD cenas, o ultimo botao vira
+ * um select com as que sobraram.
+ */
 export const ScenesModule = memo(function ScenesModule({
   settings,
   soundboard,
@@ -34,8 +39,40 @@ export const ScenesModule = memo(function ScenesModule({
   const active = settings.scenes.find((scene) => scene.id === settings.activeSceneId);
   const activeMatches = sceneMatches(active, state, settings, soundboard);
   const alerts = audioAlerts(state, settings, active);
-  const shown = settings.scenes.slice(0, SCENES_IN_CARD);
-  const count = Math.max(1, shown.length);
+
+  const hasSelect = settings.scenes.length > SCENES_IN_CARD;
+  const fixed = hasSelect ? settings.scenes.slice(0, SCENES_IN_CARD - 1) : settings.scenes;
+  const overflow = hasSelect ? settings.scenes.slice(SCENES_IN_CARD - 1) : [];
+
+  // O select mostra a ultima cena dele que esteve ativa (ou a primeira das que sobraram)
+  const [slotId, setSlotId] = useState<string>();
+  const activeInOverflow = overflow.find((scene) => scene.id === settings.activeSceneId);
+  if (activeInOverflow && activeInOverflow.id !== slotId) setSlotId(activeInOverflow.id);
+  const slot = overflow.find((scene) => scene.id === slotId) ?? overflow[0];
+
+  const slotRef = useRef<HTMLDivElement>(null);
+  const [pickerAnchor, setPickerAnchor] = useState<DOMRect | null>(null);
+  // O toque na seta com a lista aberta ja fecha a lista (toque fora): o click nao pode reabrir
+  const pickerOpenAtPress = useRef(false);
+
+  const tileProps = (scene: AudioScene) => {
+    const on = scene.id === settings.activeSceneId;
+    return {
+      on,
+      className: ["scene-tile", on ? "scene-tile--active" : ""].filter(Boolean).join(" "),
+      style: soundTileStyle(scene.color, scene.color2),
+      title: sceneSummary(scene, state),
+    };
+  };
+
+  const tileFace = (scene: AudioScene, on: boolean) => (
+    <>
+      <SoundName name={scene.name} className="sound-tile-name scene-tile-name" />
+      {on && !activeMatches && (
+        <span className="scene-tile-dot" role="img" aria-label="ajustada" title="Ajustada depois de aplicada" />
+      )}
+    </>
+  );
 
   return (
     <div className="module-content scenes-module">
@@ -57,9 +94,11 @@ export const ScenesModule = memo(function ScenesModule({
         )}
         <button
           type="button"
-          className="scenes-icon-button"
-          aria-label="Abrir o controle de áudio"
-          title={`Controle${settings.hotkeys.open ? ` (${settings.hotkeys.open.replace("Control", "Ctrl")})` : ""}`}
+          className={["scenes-icon-button", alerts.length > 0 ? "scenes-icon-button--alert" : ""]
+            .filter(Boolean)
+            .join(" ")}
+          aria-label={alerts.length > 0 ? "Abrir o controle de áudio: há um aviso" : "Abrir o controle de áudio"}
+          title={`${alerts.length > 0 ? "Ver aviso no Controle" : "Controle"}${settings.hotkeys.open ? ` (${settings.hotkeys.open.replace("Control", "Ctrl")})` : ""}`}
           onClick={onOpenControl}
         >
           <GearIcon />
@@ -71,69 +110,99 @@ export const ScenesModule = memo(function ScenesModule({
           <strong>Controle de áudio indisponível</strong>
           <span>{state.error ?? "Carregando..."}</span>
         </button>
-      ) : shown.length === 0 ? (
+      ) : settings.scenes.length === 0 ? (
         <button type="button" className="scenes-empty" onClick={onOpenControl}>
           <strong>Nenhuma cena</strong>
           <span>Toque para criar a primeira.</span>
         </button>
       ) : (
-        <div className={`scenes-grid scenes-grid--n${count}`}>
-          {shown.map((scene) => {
-            const on = scene.id === settings.activeSceneId && activeMatches;
+        <div className="scenes-strip">
+          {fixed.map((scene) => {
+            const { on, ...props } = tileProps(scene);
             return (
               <button
                 key={scene.id}
                 type="button"
-                className={["scene-tile", on ? "scene-tile--active" : ""].filter(Boolean).join(" ")}
-                style={{
-                  ...(on ? shortcutTileStyle(scene.color, scene.color2) : {}),
-                  "--scene-c1": scene.color,
-                  "--scene-c2": scene.color2,
-                } as React.CSSProperties}
+                {...props}
+                aria-label={scene.name}
                 aria-pressed={on}
-                title={sceneSummary(scene, state)}
                 onClick={() => onApplyScene(scene)}
               >
-                {on && <span className="scene-tile-badge">ativa</span>}
-                {scene.emoji && <span className="scene-tile-emoji" aria-hidden="true">{scene.emoji}</span>}
-                <span className="scene-tile-text">
-                  <strong>{scene.name}</strong>
-                  <small>{sceneSummary(scene, state)}</small>
-                </span>
+                {tileFace(scene, on)}
               </button>
             );
           })}
+          {slot &&
+            (() => {
+              const { on, className, ...props } = tileProps(slot);
+              return (
+                <div ref={slotRef} className={`${className} scene-tile--select`} {...props}>
+                  <button
+                    type="button"
+                    className="scene-tile-apply"
+                    aria-label={slot.name}
+                    aria-pressed={on}
+                    onClick={() => onApplyScene(slot)}
+                  >
+                    {tileFace(slot, on)}
+                  </button>
+                  <button
+                    type="button"
+                    className="scene-tile-more"
+                    aria-haspopup="menu"
+                    aria-expanded={pickerAnchor !== null}
+                    aria-label="Outras cenas"
+                    title="Outras cenas"
+                    onPointerDown={() => {
+                      pickerOpenAtPress.current = pickerAnchor !== null;
+                    }}
+                    onClick={() => {
+                      const wasOpen = pickerOpenAtPress.current;
+                      pickerOpenAtPress.current = false;
+                      if (wasOpen) return;
+                      setPickerAnchor(slotRef.current?.getBoundingClientRect() ?? null);
+                    }}
+                  >
+                    <span>+{overflow.length - 1}</span>
+                    <ChevronIcon />
+                  </button>
+                </div>
+              );
+            })()}
         </div>
       )}
 
-      {state.available && (
-        <button type="button" className="scenes-status" onClick={onOpenControl} title="Abrir o controle">
-          <span className="scenes-status-item scenes-status-item--grow">
-            <HeadphonesIcon />
-            {shortDeviceName(devices.defaultOutput) || "sem saída"}
-          </span>
-          {devices.mic && (
-            <span className={["scenes-status-item", voice.muted ? "scenes-status-item--bad" : ""].filter(Boolean).join(" ")}>
-              <MicIcon muted={voice.muted} />
-              {voice.muted ? "voz mutada" : voiceLabel(voice.route)}
-            </span>
-          )}
-          {state.dnd.available && state.dnd.on && (
-            <span className="scenes-status-item scenes-status-item--accent">
-              <MoonIcon />
-              silêncio
-            </span>
-          )}
-          {alerts.length > 0 ? (
-            <span className="scenes-status-item scenes-status-item--warn">
-              <WarningIcon />
-              ver aviso
-            </span>
-          ) : (
-            active &&
-            !activeMatches && <span className="scenes-status-item scenes-status-item--warn">ajustado</span>
-          )}
-        </button>
+      {pickerAnchor && (
+        <SoundPopover
+          anchor={pickerAnchor}
+          className="scene-picker"
+          label="Outras cenas"
+          onClose={() => setPickerAnchor(null)}
+        >
+          {overflow.map((scene) => {
+            const on = scene.id === settings.activeSceneId;
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                className={["scene-picker-item", on ? "scene-picker-item--active" : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={soundTileStyle(scene.color, scene.color2)}
+                title={sceneSummary(scene, state)}
+                onClick={() => {
+                  setSlotId(scene.id);
+                  setPickerAnchor(null);
+                  onApplyScene(scene);
+                }}
+              >
+                <span className="sound-tile-name-text">{scene.name}</span>
+              </button>
+            );
+          })}
+        </SoundPopover>
       )}
     </div>
   );

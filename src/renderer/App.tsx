@@ -11,6 +11,7 @@ import type {
   AppSettings,
   DashboardProfile,
   DisplayInfo,
+  MediaDockPosition,
   SaveShortcutInput,
   SaveSoundInput,
   ShelloSettings,
@@ -55,9 +56,11 @@ import {
 } from "./dashboard/ModuleCard";
 import {
   appendModule,
+  activateStackModule,
   calculateLayout,
   collectModulesInLayout,
   createInitialLayoutTree,
+  detachStackModule,
   GRID_MIN_VIEWPORT_HEIGHT,
   migrateLegacyLayoutModules,
   placeModule,
@@ -82,6 +85,10 @@ import {
   DEFAULT_QUOTE_DISPLAY_CURRENCIES,
 } from "../shared/quotes";
 import {
+  DEFAULT_CAROUSEL_SECONDS,
+  normalizeCarouselSeconds,
+} from "../shared/carousel";
+import {
   WeatherModule,
   WeatherSettingsPanel,
 } from "./modules/weather";
@@ -100,6 +107,7 @@ import {
 import {
   SoundboardModule,
   SoundboardSettingsPanel,
+  initSoundLock,
 } from "./modules/soundboard";
 import {
   AudioControlModal,
@@ -189,6 +197,8 @@ export function App() {
     DEFAULT_MEDIA_APP_ID,
   );
   const [hiddenMediaAppIds, setHiddenMediaAppIds] = useState<MediaAppId[]>([]);
+  const [mediaDockPosition, setMediaDockPosition] =
+    useState<MediaDockPosition>("bottom");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [moduleSettings, setModuleSettings] = useState<ModuleId | null>(null);
@@ -236,6 +246,11 @@ export function App() {
     null,
   );
   const [sounds, setSounds] = useState<SoundItem[]>([]);
+  // Balao dos Sons por cima de uma view nativa: so essa view some (as views ficam acima do HTML)
+  const [soundPopoverCovers, setSoundPopoverCovers] = useState({
+    media: false,
+    shello: false,
+  });
   const [soundboardSettings, setSoundboardSettings] =
     useState<SoundboardSettings>(DEFAULT_SOUNDBOARD_SETTINGS);
   const soundboardSettingsRef = useRef(soundboardSettings);
@@ -276,12 +291,21 @@ export function App() {
   >([]);
   const [weatherTemperatureUnit, setWeatherTemperatureUnit] =
     useState<TemperatureUnit>("celsius");
+  const [weatherCarouselSeconds, setWeatherCarouselSeconds] = useState(
+    DEFAULT_CAROUSEL_SECONDS,
+  );
   const [quoteAssets, setQuoteAssets] = useState<string[]>(
     DEFAULT_QUOTE_ASSETS,
   );
   const [quoteDisplayCurrencies, setQuoteDisplayCurrencies] = useState<
     string[]
   >(DEFAULT_QUOTE_DISPLAY_CURRENCIES);
+  const [quoteAssetGroups, setQuoteAssetGroups] = useState<
+    Record<string, number>
+  >({});
+  const [quoteCarouselSeconds, setQuoteCarouselSeconds] = useState(
+    DEFAULT_CAROUSEL_SECONDS,
+  );
   const [display, setDisplay] = useState<DisplayInfo | null>(null);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [layoutTree, setLayoutTree] = useState<LayoutNode | null>(
@@ -348,6 +372,7 @@ export function App() {
   const mediaSurfaceHidden =
     overlayOpen ||
     controlOpen ||
+    soundPopoverCovers.media ||
     profileMenuOpen ||
     editingProfiles ||
     emojiPickerOpen ||
@@ -361,6 +386,7 @@ export function App() {
   const shelloVisible =
     !overlayOpen &&
     !controlOpen &&
+    !soundPopoverCovers.shello &&
     !profileMenuOpen &&
     !editingProfiles &&
     !emojiPickerOpen &&
@@ -441,6 +467,7 @@ export function App() {
         setActiveProfileId(settings.activeProfileId);
         setLaunchAtStartup(settings.launchAtStartup);
         setLaunchFullscreen(settings.launchFullscreen);
+        setMediaDockPosition(settings.mediaDockPosition ?? "bottom");
         const activeLocation =
           settings.weatherLocation ?? DEFAULT_WEATHER_LOCATION;
         setWeatherLocation(activeLocation);
@@ -450,6 +477,13 @@ export function App() {
             : [activeLocation],
         );
         setWeatherTemperatureUnit(settings.weatherTemperatureUnit);
+        setWeatherCarouselSeconds(
+          normalizeCarouselSeconds(settings.weatherCarouselSeconds),
+        );
+        setQuoteAssetGroups(settings.quoteAssetGroups ?? {});
+        setQuoteCarouselSeconds(
+          normalizeCarouselSeconds(settings.quoteCarouselSeconds),
+        );
         if (settings.quoteAssets?.length) {
           setQuoteAssets(settings.quoteAssets);
         }
@@ -461,6 +495,8 @@ export function App() {
         setSoundboardSettings(
           settings.soundboard ?? DEFAULT_SOUNDBOARD_SETTINGS,
         );
+        // Com a trava automatica ligada, os Sons ja abrem travados
+        initSoundLock((settings.soundboard?.autoLockSeconds ?? 0) > 0);
         setAudioControl(
           normalizeAudioControlSettings(
             settings.audioControl ?? DEFAULT_AUDIO_CONTROL_SETTINGS,
@@ -959,6 +995,7 @@ export function App() {
     editMode,
     embeddedLayoutSignature,
     fullscreen,
+    mediaDockPosition,
     mediaModuleFullscreen,
     mediaSurfaceHidden,
     syncEmbeddedWebBounds,
@@ -968,6 +1005,31 @@ export function App() {
     void window.electronControl.media.setVisible(!mediaSurfaceHidden);
     if (!mediaSurfaceHidden) requestAnimationFrame(syncMediaBounds);
   }, [mediaSurfaceHidden, syncMediaBounds]);
+
+  // Esconder a Smart TV ou o Shello por qualquer balao dos Sons tirava a view da tela a cada
+  // toque segurado; agora so some a que o balao de fato cobre
+  const handleSoundPopoverRect = useCallback(
+    (rect: DOMRect | null) => {
+      const covers = (element: Element | null) => {
+        if (!rect || !element) return false;
+        const area = element.getBoundingClientRect();
+        return (
+          rect.left < area.right &&
+          rect.right > area.left &&
+          rect.top < area.bottom &&
+          rect.bottom > area.top
+        );
+      };
+      const next = {
+        media: covers(mediaSlotRef.current),
+        shello: covers(shelloDrawerMode ? canvasRef.current : shelloSlotRef.current),
+      };
+      setSoundPopoverCovers((current) =>
+        current.media === next.media && current.shello === next.shello ? current : next,
+      );
+    },
+    [shelloDrawerMode],
+  );
 
   // Shello: na grade, a view ocupa o slot do modulo; na gaveta, o main a encaixa na borda
   // direita da area da grade (e poe a aba ao lado)
@@ -1079,6 +1141,16 @@ export function App() {
         }
 
         return nextHidden;
+      });
+    },
+    [],
+  );
+
+  const updateMediaDockPosition = useCallback(
+    (position: MediaDockPosition) => {
+      setMediaDockPosition(position);
+      void window.electronControl.settings.update({
+        mediaDockPosition: position,
       });
     },
     [],
@@ -1313,6 +1385,21 @@ export function App() {
   ) => {
     setLayoutTree((current) =>
       current ? placeModule(current, source, target, placement) : current,
+    );
+  };
+
+  const activateGroupedModule = (id: ModuleId) => {
+    if (id !== "media" && mediaModuleFullscreen) {
+      updateMediaModuleFullscreen(false);
+    }
+    setLayoutTree((current) =>
+      current ? activateStackModule(current, id) : current,
+    );
+  };
+
+  const detachGroupedModule = (id: ModuleId) => {
+    setLayoutTree((current) =>
+      current ? detachStackModule(current, id) : current,
     );
   };
 
@@ -1623,7 +1710,15 @@ export function App() {
       location?: WeatherLocation;
       temperatureUnit?: TemperatureUnit;
       savedLocations?: WeatherLocation[];
+      carouselSeconds?: number;
     }) => {
+      if (value.carouselSeconds !== undefined) {
+        setWeatherCarouselSeconds(value.carouselSeconds);
+        void window.electronControl.settings.update({
+          weatherCarouselSeconds: value.carouselSeconds,
+        });
+        return;
+      }
       const nextLocation = value.location ?? weatherLocation;
       const nextTemperatureUnit =
         value.temperatureUnit ?? weatherTemperatureUnit;
@@ -1641,15 +1736,28 @@ export function App() {
   );
 
   const updateQuotesSettings = useCallback(
-    (value: { assets?: string[]; displayCurrencies?: string[] }) => {
+    (value: {
+      assets?: string[];
+      displayCurrencies?: string[];
+      assetGroups?: Record<string, number>;
+      carouselSeconds?: number;
+    }) => {
       if (value.assets) setQuoteAssets(value.assets);
       if (value.displayCurrencies) {
         setQuoteDisplayCurrencies(value.displayCurrencies);
+      }
+      if (value.assetGroups) setQuoteAssetGroups(value.assetGroups);
+      if (value.carouselSeconds !== undefined) {
+        setQuoteCarouselSeconds(value.carouselSeconds);
       }
       void window.electronControl.settings.update({
         ...(value.assets ? { quoteAssets: value.assets } : {}),
         ...(value.displayCurrencies
           ? { quoteDisplayCurrencies: value.displayCurrencies }
+          : {}),
+        ...(value.assetGroups ? { quoteAssetGroups: value.assetGroups } : {}),
+        ...(value.carouselSeconds !== undefined
+          ? { quoteCarouselSeconds: value.carouselSeconds }
           : {}),
       });
     },
@@ -1685,6 +1793,7 @@ export function App() {
             location={weatherLocation}
             savedLocations={weatherSavedLocations}
             temperatureUnit={weatherTemperatureUnit}
+            carouselSeconds={weatherCarouselSeconds}
             onLocationChange={changeWeatherLocation}
             onConfigure={openWeatherSettings}
           />
@@ -1697,6 +1806,7 @@ export function App() {
             editPreview={options.mediaEditPreview}
             activeAppId={activeMediaApp}
             hiddenAppIds={hiddenMediaAppIds}
+            dockPosition={mediaDockPosition}
             layoutMode={mediaLayoutMode}
             onAppChange={changeMediaApp}
             onReload={reloadMediaApp}
@@ -1713,6 +1823,8 @@ export function App() {
           <QuotesModule
             assets={quoteAssets}
             displayCurrencies={quoteDisplayCurrencies}
+            assetGroups={quoteAssetGroups}
+            carouselSeconds={quoteCarouselSeconds}
           />
         );
       case "shortcuts":
@@ -1748,6 +1860,7 @@ export function App() {
             onDelete={deleteSound}
             onPlace={placeSound}
             onSetActive={setSoundActive}
+            onPopoverRectChange={handleSoundPopoverRect}
           />
         );
       case "scenes":
@@ -1933,7 +2046,7 @@ export function App() {
       >
         {renderedLayouts.map((layout) => (
           <ModuleCard
-            key={layout.id}
+            key={layout.layoutKey}
             layout={layout}
             editMode={editMode}
             reduceMotion={Boolean(reduceMotion)}
@@ -1946,6 +2059,8 @@ export function App() {
               setDropPlacement(placement);
             }}
             onPlace={moveModule}
+            onActivate={activateGroupedModule}
+            onDetach={detachGroupedModule}
             onHide={hideModule}
             onConfigure={openModuleSettings}
             expanded={layout.id === "media" && mediaModuleFullscreen}
@@ -2218,7 +2333,9 @@ export function App() {
                 <>
                   <MediaModuleSettingsPanel
                     hiddenAppIds={hiddenMediaAppIds}
+                    dockPosition={mediaDockPosition}
                     onToggleApp={toggleMediaAppVisibility}
+                    onDockPositionChange={updateMediaDockPosition}
                   />
                   <section className="setting-group">
                     <h3>Sessao e DRM</h3>
@@ -2270,6 +2387,8 @@ export function App() {
                 <QuotesSettingsPanel
                   assets={quoteAssets}
                   displayCurrencies={quoteDisplayCurrencies}
+                  assetGroups={quoteAssetGroups}
+                  carouselSeconds={quoteCarouselSeconds}
                   onChange={updateQuotesSettings}
                 />
               )}
@@ -2278,6 +2397,7 @@ export function App() {
                   location={weatherLocation}
                   savedLocations={weatherSavedLocations}
                   temperatureUnit={weatherTemperatureUnit}
+                  carouselSeconds={weatherCarouselSeconds}
                   onChange={updateWeatherSettings}
                 />
               )}

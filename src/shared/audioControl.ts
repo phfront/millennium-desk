@@ -150,8 +150,8 @@ export const DEFAULT_AUDIO_CONTROL_SETTINGS: AudioControlSettings = {
   seeded: false,
 };
 
-/** Quantas cenas cabem no quadradinho. */
-export const SCENES_IN_CARD = 4;
+/** Quantos botoes de cena cabem no quadradinho; com mais cenas, o ultimo vira um select. */
+export const SCENES_IN_CARD = 3;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);

@@ -125,7 +125,11 @@ export const DEFAULT_SOUNDBOARD_SETTINGS: SoundboardSettings = {
   volume: 1,
   monitorVolume: 0.6,
   grid: { columns: 4, rows: 2 },
+  autoLockSeconds: 0,
 };
+
+/** Opcoes da trava automatica dos Sons, em segundos (0 = desligada). */
+export const SOUND_AUTO_LOCK_OPTIONS = [0, 30, 60, 120, 300, 600] as const;
 
 const clampUnit = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isFinite(value)
@@ -158,5 +162,6 @@ export const normalizeSoundboardSettings = (value: unknown): SoundboardSettings 
       columns: clampInt(grid.columns, 1, SOUND_GRID_MAX_COLUMNS, defaults.grid.columns),
       rows: clampInt(grid.rows, 1, SOUND_GRID_MAX_ROWS, defaults.grid.rows),
     },
+    autoLockSeconds: clampInt(raw.autoLockSeconds, 0, 3600, defaults.autoLockSeconds),
   };
 };

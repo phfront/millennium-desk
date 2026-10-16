@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import type { QuoteAssetOption } from "../../../shared/contracts";
+import {
+  CarouselGroupChip,
+  CarouselIntervalSetting,
+} from "../../components/Carousel";
 import { QuoteAssetIcon } from "./QuoteAssetIcon";
 import {
   QUOTE_ASSETS,
@@ -16,13 +20,19 @@ const CURRENCY_LABELS: Record<string, string> = {
 export function QuotesSettingsPanel({
   assets,
   displayCurrencies,
+  assetGroups,
+  carouselSeconds,
   onChange,
 }: {
   assets: string[];
   displayCurrencies: string[];
+  assetGroups: Record<string, number>;
+  carouselSeconds: number;
   onChange: (value: {
     assets?: string[];
     displayCurrencies?: string[];
+    assetGroups?: Record<string, number>;
+    carouselSeconds?: number;
   }) => void;
 }) {
   const primary = displayCurrencies[0] ?? "BRL";
@@ -58,7 +68,19 @@ export function QuotesSettingsPanel({
       ? assets.filter((asset) => asset !== code)
       : [...assets, code];
     if (next.length === 0) return;
+    if (code in assetGroups) {
+      const { [code]: _removed, ...nextGroups } = assetGroups;
+      onChange({ assets: next, assetGroups: nextGroups });
+      return;
+    }
     onChange({ assets: next });
+  };
+
+  const changeGroup = (code: string, group: number | undefined) => {
+    const { [code]: _previous, ...rest } = assetGroups;
+    onChange({
+      assetGroups: group === undefined ? rest : { ...rest, [code]: group },
+    });
   };
 
   const choosePrimary = (currency: string) => {
@@ -165,6 +187,35 @@ export function QuotesSettingsPanel({
             );
           })}
         </div>
+      </section>
+
+      <section className="setting-group">
+        <h3>Carrossel</h3>
+        <p className="muted">
+          Toque em "Fixo" para colocar o ativo em um grupo: os do mesmo grupo
+          dividem uma linha e se revezam em carrossel.
+        </p>
+        <div className="quotes-group-list">
+          {assets.map((code) => (
+            <div key={code} className="quotes-group-row">
+              <QuoteAssetIcon code={code} />
+              <span className="quotes-asset-toggle-text">
+                <strong>{code}</strong>
+                <span>{getQuoteAssetLabel(code)}</span>
+              </span>
+              <CarouselGroupChip
+                name={code}
+                group={assetGroups[code]}
+                onChange={(group) => changeGroup(code, group)}
+              />
+            </div>
+          ))}
+        </div>
+        <p className="muted">Tempo que cada ativo de um grupo fica na tela.</p>
+        <CarouselIntervalSetting
+          seconds={carouselSeconds}
+          onChange={(seconds) => onChange({ carouselSeconds: seconds })}
+        />
       </section>
     </>
   );

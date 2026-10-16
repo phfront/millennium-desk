@@ -86,9 +86,11 @@ if (!window.electronControl) {
     weatherLocation: null,
     weatherSavedLocations: [],
     weatherTemperatureUnit: "celsius",
+    weatherCarouselSeconds: 10,
     dashboardLayout: null,
     activeMediaApp: null,
     hiddenMediaAppIds: [],
+    mediaDockPosition: "bottom",
     shortcutGrid: { columns: 4, rows: 2 },
     taskList: {
       pendingFirst: true,
@@ -103,6 +105,8 @@ if (!window.electronControl) {
     },
     quoteAssets: ["USD", "EUR", "BTC"],
     quoteDisplayCurrencies: ["BRL"],
+    quoteAssetGroups: {},
+    quoteCarouselSeconds: 10,
     activeProfileId: "default",
     dashboardProfiles: [
       {

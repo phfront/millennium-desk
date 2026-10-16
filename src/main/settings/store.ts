@@ -5,11 +5,17 @@ import type {
   DashboardProfile,
   DashboardLayoutNode,
   DashboardModuleId,
+  MediaDockPosition,
   PreferredDisplay,
   TemperatureUnit,
   ThemePreference,
   WeatherLocation,
 } from "../../shared/contracts";
+import {
+  DEFAULT_CAROUSEL_SECONDS,
+  normalizeCarouselGroup,
+  normalizeCarouselSeconds,
+} from "../../shared/carousel";
 import { isMediaAppId, type MediaAppId } from "../../shared/mediaApps";
 import {
   DEFAULT_QUOTE_ASSETS,
@@ -47,9 +53,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   weatherLocation: null,
   weatherSavedLocations: [],
   weatherTemperatureUnit: "celsius",
+  weatherCarouselSeconds: DEFAULT_CAROUSEL_SECONDS,
   dashboardLayout: null,
   activeMediaApp: null,
   hiddenMediaAppIds: [],
+  mediaDockPosition: "bottom",
   shortcutGrid: { columns: 4, rows: 2 },
   taskList: {
     pendingFirst: true,
@@ -64,6 +72,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   quoteAssets: DEFAULT_QUOTE_ASSETS,
   quoteDisplayCurrencies: DEFAULT_QUOTE_DISPLAY_CURRENCIES,
+  quoteAssetGroups: {},
+  quoteCarouselSeconds: DEFAULT_CAROUSEL_SECONDS,
   activeProfileId: DEFAULT_PROFILE_ID,
   dashboardProfiles: [],
   shello: DEFAULT_SHELLO_SETTINGS,
@@ -85,6 +95,16 @@ const normalizeQuoteDisplayCurrencies = (value: unknown): string[] => {
   return currencies.length > 0
     ? currencies
     : DEFAULT_SETTINGS.quoteDisplayCurrencies;
+};
+
+const normalizeQuoteAssetGroups = (value: unknown): Record<string, number> => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const groups: Record<string, number> = {};
+  for (const [code, raw] of Object.entries(value)) {
+    const group = normalizeCarouselGroup(raw);
+    if (isQuoteAssetCode(code) && group !== undefined) groups[code] = group;
+  }
+  return groups;
 };
 
 const createDefaultSettings = (): AppSettings => ({
@@ -113,6 +133,12 @@ const isThemePreference = (value: unknown): value is ThemePreference =>
 
 const isTemperatureUnit = (value: unknown): value is TemperatureUnit =>
   value === "celsius" || value === "fahrenheit";
+
+const isMediaDockPosition = (value: unknown): value is MediaDockPosition =>
+  value === "bottom" ||
+  value === "top" ||
+  value === "left" ||
+  value === "right";
 
 const normalizeDashboardModuleId = (
   value: unknown,
@@ -148,6 +174,27 @@ const normalizeDashboardLayout = (
     if (!moduleId || seen.has(moduleId)) return null;
     seen.add(moduleId);
     return { type: "module", id: moduleId };
+  }
+  if (raw.type === "stack") {
+    if (!Array.isArray(raw.modules)) return null;
+    const modules: DashboardModuleId[] = [];
+    for (const item of raw.modules) {
+      const moduleId = normalizeDashboardModuleId(item);
+      if (!moduleId || seen.has(moduleId)) continue;
+      seen.add(moduleId);
+      modules.push(moduleId);
+    }
+    if (modules.length === 0) return null;
+    if (modules.length === 1) return { type: "module", id: modules[0] };
+    const requestedActiveId = normalizeDashboardModuleId(raw.activeId);
+    return {
+      type: "stack",
+      modules,
+      activeId:
+        requestedActiveId && modules.includes(requestedActiveId)
+          ? requestedActiveId
+          : modules[0],
+    };
   }
   if (
     raw.type !== "split" ||
@@ -189,6 +236,9 @@ const normalizeWeatherLocation = (value: unknown): WeatherLocation | null => {
   if (typeof location.label !== "string" || location.label.trim() === "") {
     delete location.label;
   }
+  const group = normalizeCarouselGroup(location.group);
+  if (group === undefined) delete location.group;
+  else location.group = group;
   return location;
 };
 
@@ -399,15 +449,21 @@ const normalizeSettings = (value: unknown): AppSettings => {
     weatherTemperatureUnit: isTemperatureUnit(raw.weatherTemperatureUnit)
       ? raw.weatherTemperatureUnit
       : DEFAULT_SETTINGS.weatherTemperatureUnit,
+    weatherCarouselSeconds: normalizeCarouselSeconds(raw.weatherCarouselSeconds),
     dashboardLayout,
     activeMediaApp,
     hiddenMediaAppIds,
+    mediaDockPosition: isMediaDockPosition(raw.mediaDockPosition)
+      ? raw.mediaDockPosition
+      : DEFAULT_SETTINGS.mediaDockPosition,
     shortcutGrid,
     taskList: normalizeTaskList(raw.taskList),
     quoteAssets: normalizeQuoteAssets(raw.quoteAssets),
     quoteDisplayCurrencies: normalizeQuoteDisplayCurrencies(
       raw.quoteDisplayCurrencies,
     ),
+    quoteAssetGroups: normalizeQuoteAssetGroups(raw.quoteAssetGroups),
+    quoteCarouselSeconds: normalizeCarouselSeconds(raw.quoteCarouselSeconds),
     activeProfileId: profiles.some((profile) => profile.id === activeProfileId)
       ? activeProfileId
       : profiles[0]?.id ?? DEFAULT_PROFILE_ID,

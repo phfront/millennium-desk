@@ -4,6 +4,8 @@ import type {
   WeatherForecast,
   WeatherLocation,
 } from "../../../shared/contracts";
+import { buildCarouselSlots } from "../../../shared/carousel";
+import { CarouselSlot, useCarouselTick } from "../../components/Carousel";
 import { WeatherBackdrop } from "./WeatherBackdrop";
 import { getWeatherVisual } from "./weatherCodes";
 
@@ -87,16 +89,17 @@ const WeatherPlaceRow = memo(function WeatherPlaceRow({
       <div className="weather-place-top">
         <div className="weather-place-id">
           <strong className="weather-place-name">{displayName}</strong>
-          <span className="weather-place-time">
-            {time} · {date}
-          </span>
+          <span className="weather-place-cond">{visual?.label}</span>
         </div>
         <strong className="weather-place-temp">
           {forecast ? `${round(forecast.current.temperature)}°` : "—"}
         </strong>
       </div>
       <div className="weather-place-bottom">
-        <span className="weather-place-cond">{visual?.label}</span>
+        <span className="weather-place-time">
+          <strong className="weather-place-clock">{time}</strong>
+          <span className="weather-place-date">{date}</span>
+        </span>
         {today && (
           <span className="weather-place-range">
             ↑{round(today.temperatureMax)}° ↓{round(today.temperatureMin)}°
@@ -111,14 +114,25 @@ export const WeatherModule = memo(function WeatherModule({
   location,
   savedLocations,
   temperatureUnit,
+  carouselSeconds,
 }: {
   location: WeatherLocation;
   savedLocations: WeatherLocation[];
   temperatureUnit: TemperatureUnit;
+  carouselSeconds: number;
   onLocationChange: (location: WeatherLocation) => void;
   onConfigure: () => void;
 }) {
   const locations = savedLocations.length > 0 ? savedLocations : [location];
+  const slots = buildCarouselSlots(
+    locations,
+    (item) => item.group,
+    (item) => item.id,
+  );
+  const tick = useCarouselTick(
+    carouselSeconds,
+    slots.some((slot) => slot.items.length > 1),
+  );
 
   return (
     <div className="module-content weather-module">
@@ -130,13 +144,29 @@ export const WeatherModule = memo(function WeatherModule({
       </div>
 
       <div className="module-body weather-list-body">
-        {locations.map((savedLocation) => (
-          <WeatherPlaceRow
-            key={savedLocation.id}
-            location={savedLocation}
-            temperatureUnit={temperatureUnit}
-          />
-        ))}
+        {slots.map((slot) =>
+          slot.items.length === 1 ? (
+            <WeatherPlaceRow
+              key={slot.key}
+              location={slot.items[0]}
+              temperatureUnit={temperatureUnit}
+            />
+          ) : (
+            <CarouselSlot
+              key={slot.key}
+              className="weather-carousel"
+              items={slot.items}
+              tick={tick}
+              keyOf={(item) => item.id}
+              render={(item) => (
+                <WeatherPlaceRow
+                  location={item}
+                  temperatureUnit={temperatureUnit}
+                />
+              )}
+            />
+          ),
+        )}
       </div>
     </div>
   );
