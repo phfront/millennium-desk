@@ -110,11 +110,65 @@ $diskCounters = @(
 )
 $gpuCounter = '\GPU Engine(*engtype_3D)\Utilization Percentage'
 
+# Placa mostrada: a de mais memoria dedicada pelo DXGI (num PC com a integrada
+# do processador + uma dedicada, e a dedicada). O LUID dela filtra os
+# contadores de uso, que vem de todas as placas.
 $gpuLabel = $null
+$gpuLuid = $null
 try {
-  $gpuLabel = (Get-CimInstance -ClassName Win32_VideoController |
-    Where-Object { $_.Name } | Select-Object -First 1).Name
+  Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MdDxgi {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct Desc1 {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+    public uint VendorId, DeviceId, SubSysId, Revision;
+    public UIntPtr DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+    public uint LuidLow; public int LuidHigh; public uint Flags;
+  }
+  [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAdapter1 {
+    void SetPrivateData(); void SetPrivateDataInterface(); void GetPrivateData(); void GetParent();
+    void EnumOutputs(); void GetDesc(); void CheckInterfaceSupport();
+    [PreserveSig] int GetDesc1(out Desc1 desc);
+  }
+  [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFactory1 {
+    void SetPrivateData(); void SetPrivateDataInterface(); void GetPrivateData(); void GetParent();
+    void EnumAdapters(); void MakeWindowAssociation(); void GetWindowAssociation(); void CreateSwapChain(); void CreateSoftwareAdapter();
+    [PreserveSig] int EnumAdapters1(uint index, out IAdapter1 adapter);
+  }
+  [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IFactory1 factory);
+  public static string Pick() {
+    Guid iid = typeof(IFactory1).GUID;
+    IFactory1 f;
+    if (CreateDXGIFactory1(ref iid, out f) != 0) return null;
+    string best = null; ulong bestMem = 0;
+    for (uint i = 0; ; i++) {
+      IAdapter1 a;
+      if (f.EnumAdapters1(i, out a) != 0) break;
+      Desc1 d;
+      if (a.GetDesc1(out d) != 0 || (d.Flags & 2) != 0) continue; // 2 = adaptador de software
+      ulong mem = d.DedicatedVideoMemory.ToUInt64();
+      if (best == null || mem > bestMem) {
+        bestMem = mem;
+        best = d.Description + "|" + string.Format("luid_0x{0:x8}_0x{1:x8}", d.LuidHigh, d.LuidLow);
+      }
+    }
+    return best;
+  }
+}
+'@
+  $picked = [MdDxgi]::Pick()
+  if ($picked) { $gpuLabel, $gpuLuid = $picked -split '\|', 2 }
 } catch {}
+if (-not $gpuLabel) {
+  try {
+    $gpuLabel = (Get-CimInstance -ClassName Win32_VideoController |
+      Where-Object { $_.Name } | Sort-Object AdapterRAM -Descending | Select-Object -First 1).Name
+  } catch {}
+}
 
 $gpuSupported = $true
 try { $null = Get-Counter -Counter $gpuCounter -ErrorAction Stop } catch { $gpuSupported = $false }
@@ -159,12 +213,16 @@ while ($true) {
       Start-Sleep -Seconds 2
     }
     if ($sample) {
-      $gpuSum = $null
+      # Como o Gerenciador de Tarefas: soma os processos de cada motor 3D e
+      # fica com o motor mais ocupado, so da placa escolhida.
+      $gpuEngines = $null
       foreach ($cs in $sample.CounterSamples) {
         $path = $cs.Path.ToLowerInvariant()
         if ($path.Contains('gpu engine')) {
-          if ($null -eq $gpuSum) { $gpuSum = [double]0 }
-          $gpuSum += $cs.CookedValue
+          $engine = $cs.InstanceName.ToLowerInvariant() -replace '^pid_\d+_', ''
+          if ($gpuLuid -and -not $engine.StartsWith($gpuLuid)) { continue }
+          if ($null -eq $gpuEngines) { $gpuEngines = @{} }
+          $gpuEngines[$engine] = [double]$gpuEngines[$engine] + $cs.CookedValue
         } elseif ($path.EndsWith($diskTimeMatch)) {
           $diskTimeValue = $cs.CookedValue
         } elseif ($path.EndsWith($diskReadMatch)) {
@@ -173,7 +231,10 @@ while ($true) {
           $diskWriteValue = $cs.CookedValue
         }
       }
-      if ($null -ne $gpuSum) { $gpuValue = [Math]::Min(100, [Math]::Round($gpuSum)) }
+      if ($null -ne $gpuEngines) {
+        $gpuMax = ($gpuEngines.Values | Measure-Object -Maximum).Maximum
+        $gpuValue = [Math]::Min(100, [Math]::Round([double]$gpuMax))
+      }
     }
   } else {
     Start-Sleep -Seconds 2
