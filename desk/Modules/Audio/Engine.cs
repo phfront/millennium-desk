@@ -6,7 +6,7 @@ public record AudioAlert(string Id, string Title, string Text, string Button, Ac
 /// <summary>O som do computador. Uma thread própria lê e escreve; State, Set e os eventos chegam prontos na thread da tela.</summary>
 public sealed class AudioEngine : IVoice, IAudio {
   public static readonly AudioEngine I = new();
-  class Last { public string Mic { get; set; } = ""; public string Out { get; set; } = ""; }
+  class Last { public string Mic { get; set; } = ""; public string Out { get; set; } = ""; /* o som de antes da Reunião */ public SceneSound? Before { get; set; } }
   static AudioPrefs P => Prefs.Get<AudioPrefs>("audio");
 
   // ── o que a tela vê (só a thread da tela lê)
@@ -22,7 +22,7 @@ public sealed class AudioEngine : IVoice, IAudio {
   readonly Queue<Action> jobs = new(); readonly AutoResetEvent wake = new(false); readonly Dictionary<string, Cmd> volumes = new(); readonly MeetingWatch meeting = new(); Thread? thread; volatile bool stop; long dirty, next; Sound cur = new(); string shown = ""; Last last = new(); DateTime stuck; bool loaded; string error = "";
   public void Start() {
     last = Prefs.Get<Last>("audio.last"); thread = new Thread(Loop) { IsBackground = true, Name = "Áudio" }; thread.SetApartmentState(ApartmentState.MTA); thread.Start();
-    Prefs.Changed += k => { if (k == "audio") Soon(0); }; Scenes.Entered += (s, _) => { Pulse.Set("audio.meeting", null); Enter(s); };
+    Prefs.Changed += k => { if (k == "audio") Soon(0); }; Scenes.Entered += (s, old) => { Pulse.Set("audio.meeting", null); Enter(s, old); };
   }
   public void Stop() { stop = true; wake.Set(); thread?.Join(1500); }
   void Soon(int ms) { Interlocked.Exchange(ref dirty, Environment.TickCount64 + ms); wake.Set(); }
@@ -49,9 +49,11 @@ public sealed class AudioEngine : IVoice, IAudio {
   void Exec(Cmd c) { using (Watchdog.In("Áudio", "mudar o som: " + c.Op)) Win.Write(c); cur = Sonic.Apply(cur, c); }
   void Exec(IEnumerable<Cmd> l) { foreach (var c in l) Exec(c); }
 
+  readonly MuteKeeper keeper = new();
   void Publish() {
-    var set = Now(); var p = P; var scene = Scenes.Current; var now = DateTime.Now;
-    if (cur.Available && (p.Mic == null && set.Mic is { } m && (m.IsDefault || m.IsComm || m.Listen) && m.Id != last.Mic || set.Out is { Cable: false } o && o.Id != last.Out)) { last = new() { Mic = p.Mic == null && set.Mic != null ? set.Mic.Id : last.Mic, Out = set.Out is { Cable: false } x ? x.Id : last.Out }; Prefs.Set("audio.last", last); }
+    var set = Now(); if (cur.Available && keeper.See(set.Mic?.Id ?? "", set.Muted && Leaks(set).Count == 0)) {
+      var to = set.Mic!.Short; try { Mute(true); Log.Info($"O microfone mudou para {to}; mantive a voz muda"); Toast.Show($"O microfone mudou para {to}. A voz continua muda."); } catch (Exception e) { Log.Error("Áudio", $"O microfone mudou para {to} e não consegui mutar", e); Toast.Show($"O microfone mudou para {to} e está aberto"); } set = Now(); } var p = P; var scene = Scenes.Current; var now = DateTime.Now;
+    if (cur.Available && (p.Mic == null && set.Mic is { } m && (m.IsDefault || m.IsComm || m.Listen) && m.Id != last.Mic || set.Out is { Cable: false } o && o.Id != last.Out)) { last = new() { Mic = p.Mic == null && set.Mic != null ? set.Mic.Id : last.Mic, Out = set.Out is { Cable: false } x ? x.Id : last.Out, Before = last.Before }; Prefs.Set("audio.last", last); }
     var user = Sonic.Call(cur, set); var ev = cur.Available ? meeting.See(user, now) : ""; var alerts = Look(set, p, scene, user, now, out var leak);
     var state = cur; bool on = meeting.On; var (app, since, ended, early) = (meeting.App, meeting.Since, meeting.Ended, meeting.Early); var sig = JsonSerializer.Serialize(new { state, set.Mic, alerts = alerts.Select(a => a.Id + a.Text + a.Button), on, app, leak }); if (sig == shown && ev == "") return; shown = sig;
     Hub.OnUi(() => {
@@ -101,7 +103,7 @@ public sealed class AudioEngine : IVoice, IAudio {
     if (d.Mic == null) return []; var used = Sonic.Calls(cur, d).Select(u => u.Device).ToHashSet();
     return cur.Inputs.Where(i => !i.Cable && !i.Muted && i.Volume >= .005 && (i.Id == d.Mic.Id ? d.Route == "cable" && used.Contains(i.Id) : used.Contains(i.Id) || d.Route == "direct" && i.IsDefault || i.Listen && d.CableOut != null && i.ListenTarget == d.CableOut.Id)).ToList();
   }
-  void Mute(bool muted) { if (muted) foreach (var i in Leaks(Now())) Exec(new Cmd("setMute", i.Id, On: true));
+  void Mute(bool muted) { keeper.Say(muted); if (muted) foreach (var i in Leaks(Now())) Exec(new Cmd("setMute", i.Id, On: true));
     else if (Now() is { Route: "direct", Mic: { } m } n && n.In?.Id != m.Id) Exec(new Cmd("setDefault", m.Id)); // o Windows trocou o padrão: abrir a voz é abrir o microfone escolhido
     Exec(Sonic.Mute(Now(), muted)); Fresh(); bool Done() => Now().Muted == muted && !(muted && Leaks(Now()).Count > 0); if (Done()) return; Thread.Sleep(200); Fresh(); if (!Done()) throw new Refused(muted ? "a voz continua aberta. Mute no programa da reunião" : "a voz continua muda"); }
   public void SetRoute(string route) => Do("Voz", () => Exec(Sonic.Route(Now(), route)));
@@ -114,12 +116,15 @@ public sealed class AudioEngine : IVoice, IAudio {
   public void SetDnd(bool on) => Do("Não perturbe", () => Exec(new Cmd("setDnd", On: on))); public void SetDucking(bool on) => Do("Chamadas", () => Exec(new Cmd("setDucking", On: on)));
 
   // ── cenas
-  public void Apply(Scene s) => Enter(s);
-  void Enter(Scene s) {
-    var c = JsonSerializer.Deserialize<SceneSound>(JsonSerializer.Serialize(s.Sound, Prefs.Json), Prefs.Json)!; var name = s.Name;
-    if (c.Output == null && c.Voice == "" && c.Dnd == "" && !c.PauseMedia && !c.SetVolumes && c.Apps.Count == 0) { Soon(0); return; }
+  public void Apply(Scene s) => Enter(s, Scenes.LeftInMeeting && s.Id != "reuniao" ? Scenes.Find("reuniao") : null);
+  static SceneSound Copy(SceneSound s) => JsonSerializer.Deserialize<SceneSound>(JsonSerializer.Serialize(s, Prefs.Json), Prefs.Json)!;
+  /// <summary>Aplica o som da cena. Entrando na Reunião guarda como estava; saindo dela, devolve o que ela mexeu.</summary>
+  void Enter(Scene s, Scene? old) {
+    var c = Copy(s.Sound); var name = s.Name; var going = s.Id == "reuniao" && old?.Id != "reuniao"; var left = old?.Id == "reuniao" && s.Id != "reuniao" ? Copy(old.Sound) : null; var (sounds, monitor) = (Hub.Sounds.Volume, Hub.Sounds.MonitorVolume);
+    if (left == null && c.Output == null && c.Voice == "" && c.Dnd == "" && !c.PauseMedia && !c.SetVolumes && c.Apps.Count == 0) { Soon(0); return; }
     Post(() => {
       Fresh(); if (!cur.Available) { if (c.PauseMedia) Hub.OnUi(Hub.Media.Pause); Toast.Show($"{name}: o som do Windows não respondeu"); return; }
+      if (going) { last.Before = Sonic.Photo(cur, Now(), sounds, monitor); Prefs.Set("audio.last", last); } else if (left != null && last.Before is { } b4) { c = Sonic.Return(left, b4, c, Sonic.Photo(cur, Now(), sounds, monitor)); last.Before = null; Prefs.Set("audio.last", last); }
       var bad = Sonic.Scene(c, () => cur, Now, Exec, (a, b) => Hub.OnUi(() => Hub.Sounds.SetVolumes(a, b)), () => Hub.OnUi(Hub.Media.Pause));
       Fresh(); Publish(); if (bad.Count == 0) return; foreach (var b in bad) Log.Error("Cena " + name, b); Toast.Show($"{name}: {bad[0]}{(bad.Count > 1 ? $" (e mais {bad.Count - 1} em Ajustes, Sistema)" : "")}");
     });
@@ -127,5 +132,5 @@ public sealed class AudioEngine : IVoice, IAudio {
   /// <summary>Só saídas físicas: mandar o som dos programas para o cabo é justamente o defeito que o Desk avisa.</summary>
   public IReadOnlyList<DeviceRef> Outputs => State.Outputs.Where(d => !d.Cable).Select(d => new DeviceRef { Id = d.Id, Name = d.Short }).ToList();
   public IReadOnlyList<SceneApp> Apps => Sonic.Visible(State).Select(a => new SceneApp { Key = a.Key, Name = a.Name, Volume = a.Volume }).ToList();
-  public SceneSound Snapshot() => new() { Output = Set.Out is { Cable: false } o ? new() { Id = o.Id, Name = o.Short } : null, Voice = Set.Mic == null ? "" : Set.Route, Dnd = State.DndAvailable ? State.Dnd ? "on" : "off" : "", SetVolumes = true, OutputVolume = Set.Out?.Volume ?? .5, MicVolume = Set.Mic?.Volume ?? .8, SoundsVolume = Hub.Sounds.Volume, MonitorVolume = Hub.Sounds.MonitorVolume, Apps = Apps.ToList() };
+  public SceneSound Snapshot() => Sonic.Photo(State, Set, Hub.Sounds.Volume, Hub.Sounds.MonitorVolume);
 }

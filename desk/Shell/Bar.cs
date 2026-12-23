@@ -31,7 +31,7 @@ public sealed class Bar : Grid {
     var look = Prefs.Get<LookPrefs>("look");
     foreach (var i in look.Items.Select(Modules.BarItem).OfType<BarItem>().Where(i => i.CoveredBy == null || !here.Contains(i.CoveredBy)).Take(3)) try { Add(Part(i.Build(v))); } catch (Exception e) { Log.Error("Barra", i.Name, e); }
     if (here.Contains("media")) Add(Part(MediaModule.BarButton(v))); // o vídeo grande fica limpo: app, voltar e recarregar moram aqui
-    voice = new Btn { CornerRadius = new(0), Width = v ? double.NaN : 118, Height = v ? 84 : double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch }; voice.On(() => Hub.Voice.Toggle()); Kit.OnHold(voice, () => win.OpenSettings("audio")); PaintVoice(); Add(voice);
+    voice = new Btn { CornerRadius = new(0), Width = v ? double.NaN : 118, Height = v ? 84 : double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch }; voice.On(() => Hub.Voice.Toggle()); PaintVoice(); Add(voice);
     var menu = Kit.IconButton("menu", "Menu", () => win.OpenMenu("menu", "Menu", Menu), 72, win.MenuId == "menu"); menu.HorizontalAlignment = HorizontalAlignment.Center; menu.Margin = new(v ? 0 : 4, 0, v ? 0 : 8, v ? 6 : 0); Add(menu);
     var body = v ? Kit.Rows(string.Join(",", spec), 0, parts.ToArray()) : Kit.Cols(string.Join(",", spec), 0, parts.ToArray()); box.Child = new Border { CornerRadius = new(21), Child = body }; Tick(); PaintPulse();
   }
@@ -47,7 +47,7 @@ public sealed class Bar : Grid {
     if (Vertical) { var p = Kit.Pile(10, t, b); p.VerticalAlignment = VerticalAlignment.Center; pulse.Child = p; } else { var p = Kit.Cols("auto,auto", 18, t, b); p.HorizontalAlignment = HorizontalAlignment.Center; pulse.Child = p; }
   }
   UIElement Menu() { var w = win!; var look = Prefs.Get<LookPrefs>("look");
-    return Kit.Pile(10, Kit.Group(Kit.Item("Ajustes", "gear", () => w.OpenSettings()), Kit.Item("Arrumar os blocos", "blocks", w.OpenArrange), Kit.Item("Descansar a tela", "moon", () => { w.CloseMenu(); w.Rest(); }), Kit.Item(look.Fullscreen ? "Sair da tela cheia" : "Usar a tela cheia", "expand", () => { w.CloseMenu(); Prefs.Edit<LookPrefs>("look", "Janela mudou", l => l.Fullscreen = !l.Fullscreen); })),
+    return Kit.Pile(10, Kit.Group(Kit.Item("Nova tarefa", "plus", QuickTask.Open), Kit.Item("Ajustes", "gear", () => w.OpenSettings()), Kit.Item("Arrumar os blocos", "blocks", w.OpenArrange), Kit.Item("Descansar a tela", "moon", () => { w.CloseMenu(); w.Rest(); }), Kit.Item(look.Fullscreen ? "Sair da tela cheia" : "Usar a tela cheia", "expand", () => { w.CloseMenu(); Prefs.Edit<LookPrefs>("look", "Janela mudou", l => l.Fullscreen = !l.Fullscreen); })),
       Kit.Label("Lugar da barra"), Kit.Seg([("left", "Esquerda"), ("bottom", "Embaixo"), ("right", "Direita")], look.Bar, p => { w.CloseMenu(); Prefs.Edit<LookPrefs>("look", "Barra mudou de lugar", l => l.Bar = p); }, true),
       Kit.Label("Visual"), Kit.Seg([("ambiente", "Ambiente"), ("grafite", "Grafite"), ("claro", "Claro")], look.Skin, p => { w.CloseMenu(); Prefs.Edit<LookPrefs>("look", "Visual trocado", l => l.Skin = p); }, true)); }
 }

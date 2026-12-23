@@ -10,8 +10,10 @@ public static class Levels {
   public static void Leave() { if (users == 0 || --users > 0) return; AudioEngine.I.Changed -= Sync; Sync(); }
   static void Sync() {
     var d = AudioEngine.I.Set; var a = users > 0 ? d.Mic?.Id ?? "" : ""; var b = users > 0 && d.Route == "cable" ? d.CableIn?.Id ?? "" : ""; var w = a + "|" + b; if (w == want) return; want = w; if (Hub.Testing) { if (a != "") Hub.Simulated("abrir o medidor do microfone"); return; }
-    Task.Run(() => { lock (gate) { if (w != want) return; mic?.Dispose(); meeting?.Dispose(); mic = meeting = null; Error = ""; mic = Open(a); meeting = Open(b); } });
+    Task.Run(() => { lock (gate) { if (w != want) return; mic?.Dispose(); meeting?.Dispose(); mic = meeting = null; Error = ""; mic = Open(a); meeting = Open(b); if (a != "" && mic == null || b != "" && meeting == null) Retry(10); } });
   }
+  /// <summary>A captura caiu ou não abriu: tenta de novo enquanto alguém olha.</summary>
+  static void Retry(double seconds) => Task.Delay(TimeSpan.FromSeconds(seconds)).ContinueWith(_ => Hub.OnUi(() => { if (users == 0) return; want = ""; Sync(); }));
   static Tap? Open(string id) { if (id == "") return null; try { return new Tap(id); } catch (Exception e) { Error = "O Windows não deixou ouvir o microfone"; Log.Error("Áudio", Error, e); return null; } }
   /// <summary>0 a 1 (de -60 dB a 0).</summary>
   public static double Mic => Hub.Testing ? Fake(AudioEngine.I.Set.Mic is { Muted: false }) : Read(mic);
@@ -19,9 +21,9 @@ public static class Levels {
   static double Fake(bool on) => on ? .3 + rnd.NextDouble() * .4 : 0;
   static double Read(Tap? t) { var p = t?.Peak ?? 0; return p <= .001 ? 0 : Math.Clamp(1 + 20 * Math.Log10(p) / 60, 0, 1); }
   sealed class Tap : IDisposable {
-    readonly WasapiCapture cap; public volatile float Peak;
-    public Tap(string id) { using var en = SoundDevices.Open(); cap = new WasapiCapture(en.GetDevice(id), true, 40); cap.DataAvailable += (_, e) => Peak = Max(e.Buffer, e.BytesRecorded, cap.WaveFormat); cap.StartRecording(); }
-    public void Dispose() { try { cap.StopRecording(); cap.Dispose(); } catch { } }
+    readonly WasapiCapture cap; public volatile float Peak; volatile bool gone;
+    public Tap(string id) { using var en = SoundDevices.Open(); cap = new WasapiCapture(en.GetDevice(id), true, 40); cap.DataAvailable += (_, e) => Peak = Max(e.Buffer, e.BytesRecorded, cap.WaveFormat); cap.RecordingStopped += (_, _) => { Peak = 0; if (!gone) { gone = true; Retry(2); } }; cap.StartRecording(); }
+    public void Dispose() { gone = true; try { cap.StopRecording(); cap.Dispose(); } catch { } }
   }
   internal static float Max(byte[] b, int n, WaveFormat f) { float m = 0; if (f.BitsPerSample == 32) for (int i = 0; i + 3 < n; i += 4) m = Math.Max(m, Math.Abs(BitConverter.ToSingle(b, i))); else if (f.BitsPerSample == 16) for (int i = 0; i + 1 < n; i += 2) m = Math.Max(m, Math.Abs(BitConverter.ToInt16(b, i) / 32768f)); return m; }
 }

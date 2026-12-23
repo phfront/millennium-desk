@@ -5,6 +5,6 @@ public class WorkModule : DeskModule {
   public override IEnumerable<Block> Blocks => blocks;
   public override IEnumerable<BarItem> BarItems => [new("focus", "Tarefa de agora", "focus", FocusBar.Build)];
   public override IEnumerable<SettingsPage> Pages => [new ShortcutsPage(), new WorkPage()];
-  public override void Start() { Todos.RegisterTrash(); Shortcuts.RegisterTrash(); FocusTimer.Load(); Trabaia.Start(); Shello.Start(); }
+  public override void Start() { Todos.RegisterTrash(); Shortcuts.RegisterTrash(); FocusTimer.Load(); Trabaia.Start(); Shello.Start(); Agenda.Start(); }
   public override void Stop() => Trabaia.Stop();
 }

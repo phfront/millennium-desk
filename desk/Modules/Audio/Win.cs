@@ -82,9 +82,15 @@ public static class Win {
     if (DateTime.Now - procsAt > TimeSpan.FromMinutes(1)) { procs.Clear(); procsAt = DateTime.Now; } if (procs.TryGetValue(pid, out var hit)) return hit; Proc? r = null;
     try { using var p = Process.GetProcessById((int)pid); var name = p.ProcessName; var start = DateTime.MinValue; try { start = p.StartTime; } catch { } try { if (p.MainModule?.FileVersionInfo.FileDescription is { Length: > 0 } d) name = d.Trim(); } catch { } r = new(p.ProcessName.ToLowerInvariant(), name, start, DateTime.Now); } catch { } return procs[pid] = r;
   }
+  static readonly Dictionary<uint, Proc> owners = new(); static DateTime ownersAt;
+  /// <summary>Dono do som: Teams e outros tocam por um processo do Edge, e cada um tem a sua linha. O vídeo do próprio Desk também.</summary>
+  static Proc? Player(uint pid) {
+    if (Named(pid) is not { } p || p.Key != "msedgewebview2") return Named(pid); if (DateTime.Now - ownersAt > TimeSpan.FromMinutes(1)) { owners.Clear(); ownersAt = DateTime.Now; } if (owners.TryGetValue(pid, out var hit)) return hit;
+    var o = Owner(pid); return owners[pid] = o == null ? p : o.Key == "millenniumdesk" ? p with { Name = "Vídeo do Desk" } : o;
+  }
   static List<AppSound> Apps(List<IMMDevice> outs) {
     var l = new List<AppSound>(); foreach (var d in outs) foreach (var s in Sessions(d)) {
-      if (s.IsSystemSoundsSession() == 0) continue; s.GetState(out var state); if (state == 2 || s.GetProcessId(out var pid) != 0 || pid == 0 || Named(pid) is not { } p) continue; var v = (ISimpleAudioVolume)s; v.GetMasterVolume(out var level); v.GetMute(out var muted);
+      if (s.IsSystemSoundsSession() == 0) continue; s.GetState(out var state); if (state == 2 || s.GetProcessId(out var pid) != 0 || pid == 0 || Player(pid) is not { } p) continue; var v = (ISimpleAudioVolume)s; v.GetMasterVolume(out var level); v.GetMute(out var muted);
       var i = l.FindIndex(a => a.Key == p.Key); if (i < 0) l.Add(new(p.Key, p.Name, Math.Round(level, 3), muted, state == 1)); else if (state == 1) l[i] = l[i] with { Volume = Math.Round(level, 3), Muted = muted, Active = true }; } return l;
   }
 
@@ -130,7 +136,7 @@ public static class Win {
     var pc = Keep((IPolicyConfig)new PolicyConfigClient()); if (c.On && c.Target != "") { var tk = listenTarget; var tv = new PropVariant { vt = 31, p = Marshal.StringToCoTaskMemUni(c.Target) }; try { Check(pc.SetPropertyValue(c.Id, 0, ref tk, ref tv), "escolher a saída do Escutar"); } finally { Marshal.FreeCoTaskMem(tv.p); } }
     var lk = listen; var lv = new PropVariant { vt = 11, p = c.On ? 0xffff : 0 }; Check(pc.SetPropertyValue(c.Id, 0, ref lk, ref lv), c.On ? "ligar o Escutar" : "desligar o Escutar");
   }
-  static void ForApp(string key, Func<ISimpleAudioVolume, int> f) { var done = 0; foreach (var d in Devices(Enum(), Render)) foreach (var s in Sessions(d)) { if (s.IsSystemSoundsSession() == 0 || s.GetProcessId(out var pid) != 0 || pid == 0 || Named(pid)?.Key != key) continue; if (f((ISimpleAudioVolume)s) >= 0) done++; } if (done == 0) throw new Refused("o programa não está com som aberto"); }
+  static void ForApp(string key, Func<ISimpleAudioVolume, int> f) { var done = 0; foreach (var d in Devices(Enum(), Render)) foreach (var s in Sessions(d)) { if (s.IsSystemSoundsSession() == 0 || s.GetProcessId(out var pid) != 0 || pid == 0 || Player(pid)?.Key != key) continue; if (f((ISimpleAudioVolume)s) >= 0) done++; } if (done == 0) throw new Refused("o programa não está com som aberto"); }
 
   // ── avisos do Windows
   sealed class Notifier(Action changed) : IMMNotificationClient {

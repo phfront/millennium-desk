@@ -12,14 +12,15 @@ public partial class App : Application {
     Hub.Ui = DispatcherQueue.GetForCurrentThread(); var args = Environment.GetCommandLineArgs();
     var test = args.SkipWhile(x => x != "--roteiro").Skip(1).FirstOrDefault(); if (test != null && !Hub.Testing) Environment.Exit(2); // roteiro só com pasta de teste
     if (!Hub.Testing) {
-      var mine = false; for (int i = 0; i < (args.Contains("--reiniciar") ? 40 : 1) && !mine; i++) { if (i > 0) Thread.Sleep(250); single?.Dispose(); single = new Mutex(true, @"Local\MillenniumDesk2", out mine); }
+      var mine = false; for (int i = 0; i < (args.Contains("--reiniciar") || args.Contains("--voltou") ? 40 : 1) && !mine; i++) { if (i > 0) Thread.Sleep(250); single?.Dispose(); single = new Mutex(true, @"Local\MillenniumDesk2", out mine); }
       if (!mine) { AllowSetForegroundWindow(-1); wake.Set(); Environment.Exit(0); }
     }
     var fresh = Importer.CopyFiles(); Db.Open(); Importer.Convert(); Backup.Daily();
     Scenes.Load(); Theme.Apply(Prefs.Get<LookPrefs>("look").Skin, Scenes.Current.Id);
     foreach (var m in Modules.All) try { m.Start(); } catch (Exception e) { Log.Error("Início", $"{m.GetType().Name} não iniciou", e); }
     try { Trash.Purge(); } catch (Exception e) { Log.Error("Excluídos", "A limpeza falhou", e); }
-    Main = new MainWindow(fresh, test); Watchdog.Start(); if (!Hub.Testing) Startup.Refresh();
+    Main = new MainWindow(fresh, test); Watchdog.Start(); if (!Hub.Testing) Startup.Refresh(); if (!Hub.Testing || args.Contains("--vigiado")) Reopener.Start(); Hub.Every(3600, Backup.Daily);
+    if (args.Contains("--voltou")) { Log.Error("App", "O Desk caiu e foi aberto de novo"); Pulse.Set("crash", new(70, "O Desk caiu e voltou", "O detalhe está em Ajustes, Sistema", "Ver", () => { Pulse.Set("crash", null); Main.OpenSettings("system"); }, () => Pulse.Set("crash", null))); }
     new Thread(() => { while (wake.WaitOne()) Hub.OnUi(Main.BringUp); }) { IsBackground = true }.Start();
   }
   /// <summary>Fecha e abre de novo (depois de restaurar uma cópia).</summary>

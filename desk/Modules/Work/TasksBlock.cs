@@ -81,14 +81,20 @@ sealed class TodoComposer : StackPanel {
     box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) { Clear(); e.Handled = true; } if (e.Key != Windows.System.VirtualKey.Enter) return; e.Handled = true; if (hint is { } h && box.Text.Contains('#')) Take(h); else Add(); };
     var plus = Kit.IconButton("plus", "Adicionar tarefa", Add); plus.Background = Theme.Sel; plus.Content = Kit.Icon("plus", 26, Theme.SelInk); Children.Add(options); Children.Add(Kit.Cols("*,64", 8, box, plus)); Options();
   }
+  public event Action<string>? Added; public void Type() => box.Focus(FocusState.Programmatic);
   public void Clear() { box.Text = ""; per = roll = open = false; tags.Clear(); hint = null; Options(); }
   void Look() { var n = open ? Todos.Suggest(box.Text, box.SelectionStart > 0 ? box.SelectionStart : box.Text.Length, Todos.Tags(), tags) : null; if (n?.Tag.Id == hint?.Tag.Id && n?.Text == hint?.Text && options.Child != null) return; hint = n; Options(); }
   void Take((TodoTag Tag, string Text) h) { tags.Add(h.Tag.Id); hint = null; box.Text = h.Text; box.SelectionStart = h.Text.Length; Options(); }
-  void Add() { if (box.Text.Trim() == "") { box.Focus(FocusState.Programmatic); return; } WorkUi.Try(() => { Todos.Create(date(), box.Text, per, roll, tags); var keep = open; Clear(); open = keep; Options(); box.Focus(FocusState.Programmatic); }); }
+  void Add() { if (box.Text.Trim() == "") { box.Focus(FocusState.Programmatic); return; } WorkUi.Try(() => { Todos.Create(date(), box.Text, per, roll, tags); Added?.Invoke(box.Text.Trim()); var keep = open; Clear(); open = keep; Options(); box.Focus(FocusState.Programmatic); }); }
   void Options() {
     if (!open) { options.Child = null; options.Visibility = Visibility.Collapsed; return; } options.Visibility = Visibility.Visible; var w = new Wrap(); if (hint is { } h) { var b = Kit.Button("Usar a tag " + h.Tag.Name, () => Take(h), "main", "tag"); b.Height = 56; w.Children.Add(b); }
     w.Children.Add(WorkUi.Small("Todo dia até concluir", per, () => { per = !per; if (per) roll = false; Options(); }, "repeat")); if (!per) w.Children.Add(WorkUi.Small("Migra sozinha", roll, () => { roll = !roll; Options(); }, "next")); foreach (var g in Todos.Tags()) w.Children.Add(WorkUi.TagChip(g, tags.Contains(g.Id), () => { if (!tags.Remove(g.Id)) tags.Add(g.Id); Options(); })); options.Child = w;
   }
+}
+
+/// <summary>Anotar uma tarefa para hoje, de qualquer cena.</summary>
+static class QuickTask {
+  public static void Open() { App.Main.OpenMenu("todo:quick", "Tarefa para hoje", () => { var c = new TodoComposer(() => Todos.Today) { Open = true }; c.Loaded += (_, _) => { c.Type(); if (App.Main.Finger) TouchKeyboard.Show(); }; c.Added += t => Toast.Show("Anotado: " + t); return c; }, true); }
 }
 
 /// <summary>Tudo o que dá para fazer com uma tarefa.</summary>

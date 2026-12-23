@@ -8,7 +8,7 @@ public class VoiceBlock : Block {
   readonly Grid root = new(); readonly Btn big = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, CornerRadius = new(20) }; readonly Vu vu = new("Nível do microfone"); readonly TextBlock head = Kit.Text("", 17, Theme.Mut, 600), clock = Kit.Text("00:00", 92, null, 250), heard = Kit.Text("", 16, Theme.Mut, 600);
   Border? route, output, dnd; Grid? panel; Border content = new(); string tab = "volumes", shape = ""; double w, h; DispatcherTimer? timer; bool visible; DateTime entered = DateTime.Now;
   protected override FrameworkElement Create() {
-    clock.CharacterSpacing = -40; clock.LineHeight = 92; clock.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; big.On(() => { if (A.Set.Mic == null) App.Main.OpenSettings("audio"); else A.Toggle(); });
+    clock.CharacterSpacing = -40; clock.LineHeight = 92; clock.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; big.On(() => { if (A.Set.Mic == null) App.Main.OpenSettings("audio"); else A.Toggle(); }); Kit.NoHold(big);
     A.Changed += Paint; Theme.Changed += Paint; Scenes.Entered += (s, _) => { if (s.Id == "reuniao") entered = DateTime.Now; Paint(); }; Paint(); return root;
   }
   public override void Resize(double width, double height) { w = width; h = height; _ = View; Arrange(); }

@@ -84,7 +84,9 @@ public sealed class SoundMixer {
       for (int i = voices.Count - 1; i >= 0; i--) {
         var v = voices[i]; if (Goes(v, bus)) {
           var end = v.Clip.Done ? Math.Min(v.End, v.Clip.Frames) : v.End; var n = Math.Min(frames, Math.Min(end, v.Clip.Frames) - v.Pos[bus]);
-          if (n > 0 && !(v.Stopping && v.Gain[bus] == 0)) { v.Gain[bus] = v.Clip.Mix(v.Pos[bus], b, offset, n, v.Gain[bus], Target(v, bus), Step); v.Pos[bus] += n; mixed++; if (!v.Heard) { v.Heard = true; (started ??= new()).Add(v); } }
+          if (n > 0 && !(v.Stopping && v.Gain[bus] == 0)) { var body = v.End != int.MaxValue ? Math.Clamp(end - 240 - v.Pos[bus], 0, n) : n; // som recortado: os últimos 5 ms descem, sem estalo
+            if (body > 0) v.Gain[bus] = v.Clip.Mix(v.Pos[bus], b, offset, body, v.Gain[bus], Target(v, bus), Step); if (body < n) v.Gain[bus] = v.Clip.Mix(v.Pos[bus] + body, b, offset + body * 2, n - body, v.Gain[bus], 0, Step);
+             v.Pos[bus] += n; mixed++; if (!v.Heard) { v.Heard = true; (started ??= new()).Add(v); } }
         }
         bool Over(int x) => !live[x] || !Goes(v, x) || v.Stopping && v.Gain[x] == 0 || v.Pos[x] >= (v.Clip.Done ? Math.Min(v.End, v.Clip.Frames) : v.End);
         if (v.EndedAt == 0 && live.Where((l, x) => l && Goes(v, x) && Over(x)).Any()) v.EndedAt = now;

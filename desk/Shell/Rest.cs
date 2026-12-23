@@ -12,6 +12,7 @@ public sealed class RestView : Btn {
     Tick(); timer = Hub.Every(1, Tick); Visibility = Visibility.Visible;
   }
   void Tick() { var n = DateTime.Now; clock.Text = n.ToString("HH:mm"); date.Text = n.ToString("dddd, d 'de' MMMM", new CultureInfo("pt-BR")); msg.Text = Pulse.Top?.Title ?? "Tudo em dia"; var w = Weather?.Invoke(); temp.Text = w?.Temp ?? ""; city.Text = w?.City ?? ""; }
+  public void Wake() { if (On) Hide(); }
   void Hide() { On = false; timer?.Stop(); Visibility = Visibility.Collapsed; App.Main.Touched(); }
 }
 /// <summary>Primeira abertura: o que veio do Desk 0.1 e as contas que faltam.</summary>

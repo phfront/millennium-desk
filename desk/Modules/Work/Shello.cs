@@ -60,12 +60,15 @@ sealed class ShelloPage : Grid {
   public ShelloPage(string url, bool embed) { target = url; this.embed = embed; Shello.Changed += Sync; Theme.Changed += Dress; KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) e.Handled = true; }; } // Esc é do Shello (interrompe o Claude)
   public void Open(string? url = null) { if (url != null && url != target) { target = url; if (web?.CoreWebView2 != null) Go(); } if (!Started) Hub.Run("Claude", Begin); }
   public void Focus() => web?.Focus(FocusState.Programmatic);
+  bool resting;
+  /// <summary>Fora da cena: a página para de desenhar e devolve memória, mas segue contando quem espera.</summary>
+  public void Rest(bool on) { resting = on; if (web is not { } w) return; w.Visibility = on ? Visibility.Collapsed : Visibility.Visible; try { if (w.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = on ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; } catch { } }
   /// <summary>Fecha o navegador para liberar memória; Open recria.</summary>
   public void Drop() { if (web == null) return; Children.Clear(); try { web.Close(); } catch { } web = null; starting = false; }
   async Task Begin() {
-    starting = true; var w = new WebView2 { DefaultBackgroundColor = embed ? Theme.Solid.Color : Theme.Hex("0f1115") }; web = w; Children.Add(w); try { await Web.Start(w, "shello"); } catch { starting = false; web = null; Children.Remove(w); throw; } starting = false; if (web != w) return; var c = w.CoreWebView2;
-    c.Settings.IsStatusBarEnabled = false; c.Settings.AreDefaultContextMenusEnabled = !embed; await c.AddScriptToExecuteOnDocumentCreatedAsync("(()=>{const say=m=>chrome.webview.postMessage(m);let last=0;addEventListener('pointerdown',()=>say('toque'),true);addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&Date.now()-last>300){last=Date.now();say('mouse')}},true);document.addEventListener('mouseleave',()=>{last=0;say('fora')})})()");
-    c.WebMessageReceived += (_, e) => { string m; try { m = e.TryGetWebMessageAsString(); } catch { return; } if (m == "toque") App.Main.Touched(); Near?.Invoke(m != "fora"); };
+    starting = true; var w = new WebView2 { DefaultBackgroundColor = embed ? Theme.Solid.Color : Theme.Hex("0f1115") }; web = w; Children.Add(w); try { await Web.Start(w, "shello"); } catch { starting = false; web = null; Children.Remove(w); throw; } starting = false; if (web != w) return; var c = w.CoreWebView2; if (resting) Rest(true);
+    c.Settings.IsStatusBarEnabled = false; c.Settings.AreDefaultContextMenusEnabled = !embed; await c.AddScriptToExecuteOnDocumentCreatedAsync("(()=>{const say=m=>chrome.webview.postMessage(m);let last=0;addEventListener('pointerdown',()=>say('toque'),true);let key=0;addEventListener('keydown',()=>{if(Date.now()-key>5000){key=Date.now();say('tecla')}},true);addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&Date.now()-last>300){last=Date.now();say('mouse')}},true);document.addEventListener('mouseleave',()=>{last=0;say('fora')})})()");
+    c.WebMessageReceived += (_, e) => { string m; try { m = e.TryGetWebMessageAsString(); } catch { return; } if (m is "toque" or "tecla") App.Main.Touched(); if (m != "tecla") Near?.Invoke(m != "fora"); };
     c.SourceChanged += (_, _) => Shello.Door(this, new Uri(c.Source).AbsolutePath == "/login");
     c.DocumentTitleChanged += (_, _) => Shello.Title(this, c.DocumentTitle);
     c.NewWindowRequested += (_, e) => { e.Handled = true; if (Shello.Trusted(e.Uri)) Shello.Open(e.Uri, true); else WorkUi.Browse(e.Uri); };
@@ -103,7 +106,7 @@ public sealed class ShelloBlock : Block {
   bool Tiny => h < 170 && !(h < 300 && w >= 640);
   void Reveal(double seconds) { if (Shello.Online != true || Tiny) { Conceal(); return; } dock.Opacity = 1; dock.IsHitTestVisible = true; hide?.Stop(); hide = Hub.Every(seconds, Conceal); }
   void Conceal() { hide?.Stop(); dock.Opacity = 0; dock.IsHitTestVisible = false; }
-  public override void Shown(bool visible) { if (!visible) Conceal(); }
+  public override void Shown(bool visible) { if (!visible) Conceal(); Page.Rest(!visible); }
   public override IEnumerable<UIElement> MenuItems() {
     if (Shello.Online != true) yield break;
     if (!Shello.Locked && !Tiny) yield return Kit.Item("Escolher os limites", "chart", () => { App.Main.CloseMenu(); Page.PickLimits(); });

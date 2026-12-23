@@ -74,7 +74,7 @@ public static class Prefs {
   }
   public static bool Has(string key) => Raw(key) != null;
   public static T Get<T>(string key) where T : new() { try { return Raw(key) is { } s ? JsonSerializer.Deserialize<T>(s, Json) ?? new T() : new T(); } catch (Exception e) { Log.Error("Ajustes", $"Ajuste {key} ilegível, usando o padrão", e); return new T(); } }
-  public static T Get<T>(string key, T def) { try { return Raw(key) is { } s ? JsonSerializer.Deserialize<T>(s, Json)! : def; } catch { return def; } }
+  public static T Get<T>(string key, T def) { try { return Raw(key) is { } s ? JsonSerializer.Deserialize<T>(s, Json)! : def; } catch (Exception e) { Log.Error("Ajustes", $"Ajuste {key} ilegível, usando o padrão. O texto ficou guardado", e); Db.Exec("INSERT OR REPLACE INTO prefs(key,json) SELECT key||'.ilegivel',json FROM prefs WHERE key=$1", key); return def; } }
   public static void Set<T>(string key, T value) { var s = JsonSerializer.Serialize(value, Json); lock (gate) { if (cache.TryGetValue(key, out var o) && o == s) return; cache[key] = s; } Db.Exec("INSERT INTO prefs(key,json) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET json=$2", key, s); Changed?.Invoke(key); }
   /// <summary>Muda o ajuste, avisa na tela e oferece Desfazer.</summary>
   public static void Edit<T>(string key, string message, Action<T> change) where T : new() { var old = Get<T>(key); var now = Get<T>(key); change(now); Set(key, now); Toast.Show(message, () => Undo(key, old, now)); }
@@ -111,6 +111,6 @@ public static class Trash {
 /// <summary>Cópia diária do banco; guarda as últimas 14.</summary>
 public static class Backup {
   public static List<FileInfo> List() => Directory.Exists(Paths.Backups) ? new DirectoryInfo(Paths.Backups).GetFiles("desk-*.sqlite").OrderByDescending(f => f.Name).ToList() : new();
-  public static string Now() { Directory.CreateDirectory(Paths.Backups); var f = Path.Combine(Paths.Backups, $"desk-{DateTime.Now:yyyyMMdd-HHmmss}.sqlite"); Db.BackupTo(f); foreach (var o in List().Skip(14)) o.Delete(); return f; }
+  public static string Now() { Directory.CreateDirectory(Paths.Backups); var f = Path.Combine(Paths.Backups, $"desk-{DateTime.Now:yyyyMMdd-HHmmss}.sqlite"); var part = f + ".tmp"; Db.BackupTo(part); File.Move(part, f, true); foreach (var o in List().Skip(14)) o.Delete(); return f; }
   public static void Daily() { try { if (List().FirstOrDefault()?.LastWriteTime.Date != DateTime.Today) Now(); } catch (Exception e) { Log.Error("Cópia", "A cópia de segurança falhou", e); } }
 }

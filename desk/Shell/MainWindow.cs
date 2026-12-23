@@ -18,16 +18,18 @@ public sealed class MainWindow : Window {
     Toast.Host = toast; root.Children.Add(rest); root.Children.Add(toast); Canvas.SetZIndex(toast, 50);
     root.SizeChanged += (_, _) => Relayout(false); Scenes.Entered += (s, _) => { CloseMenu(); Theme.Apply(Theme.Skin, s.Id); Relayout(true); }; Scenes.Previewed += () => { Theme.Apply(Theme.Skin, Scenes.Current.Id); Relayout(true); }; Scenes.Changed += () => Relayout(true); Theme.Changed += Paint; Paint();
     Prefs.Changed += k => { if (k == "look") Hub.OnUi(() => { var l = Prefs.Get<LookPrefs>("look"); if (l.Skin != Theme.Skin) Theme.Apply(l.Skin, Scenes.Current.Id); if ((l.Fullscreen, l.Monitor) != placed) Place(); Relayout(true); }); };
-    root.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => lastTouch = DateTime.Now), true);
+    root.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => { lastTouch = DateTime.Now; Finger = e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch; }), true);
     root.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.F11) { Prefs.Edit<LookPrefs>("look", "Janela mudou", l => l.Fullscreen = !l.Fullscreen); e.Handled = true; } else if (e.Key == Windows.System.VirtualKey.Escape) { if (MenuOpen) CloseMenu(); else if (InSettings) CloseSettings(); else if (Scenes.Current.Id == "cinema") Scenes.Back(); else return; e.Handled = true; } };
     AppWindow.Closing += (_, e) => { e.Cancel = true; App.Quit(); };
     Place(); if (auto) { ShowWindow(Handle, 4); SetWindowPos(Handle, 1, 0, 0, 0, 0, 0x13); } else Activate();
+    Scenes.Entered += (_, _) => rest.Wake(); Pulse.Changed += () => { if (Pulse.Top is { Priority: >= 100 }) rest.Wake(); }; root.AddHandler(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler((_, _) => lastTouch = DateTime.Now), true); // reunião e aviso urgente acordam o painel
     Hub.Every(10, () => { if (auto || rest.On || Hub.Media.Playing || Scenes.ActiveId == "reuniao") return; var m = Prefs.Get<LookPrefs>("look").RestMinutes; if (m > 0 && DateTime.Now - lastTouch > TimeSpan.FromMinutes(m)) rest.Show(); });
     screens = Seen(); Hub.Every(3, () => { var s = Seen(); if (s == screens || s == "") return; screens = s; if (!auto) Place(); }); // monitor religado: volta para ele
     if (Scenes.LeftInMeeting) Pulse.Set("scene", new(50, "O Desk fechou na Reunião", "O som pode ter ficado como lá", "Acertar o som", () => { Pulse.Set("scene", null); Hub.Audio.Apply(Scenes.Current); }, () => Pulse.Set("scene", null))); Scenes.Entered += (_, _) => Pulse.Set("scene", null);
     root.Loaded += (_, _) => { if (fresh && !auto) new FirstRun(this).Open(); if (script != null) TestDriver.Run(this, script); };
   }
-  public void BringUp() { ShowWindow(Handle, 5); SetForegroundWindow(Handle); }
+  [DllImport("user32.dll")] static extern bool IsIconic(nint h);
+  public void BringUp() { ShowWindow(Handle, IsIconic(Handle) ? 9 : 5); SetForegroundWindow(Handle); }
   /// <summary>O toque dentro de um site não passa pela janela; o módulo Media avisa por aqui.</summary>
   public void Touched() => lastTouch = DateTime.Now;
   /// <summary>Monitor escolhido, senão o que fica abaixo do principal (o de toque), senão o principal.</summary>
@@ -63,17 +65,18 @@ public sealed class MainWindow : Window {
   public bool MenuOpen => menu != null; public string? MenuId => menuId;
   const double MenuWidth = 376; ContentControl? menuBody;
   /// <summary>Abre um menu junto de onde se tocou: título e fechar em cima, altura do conteúdo. O mesmo id fecha; tocar fora também.</summary>
-  public void OpenMenu(string id, string title, Func<UIElement> build) {
-    if (menuId == id) { CloseMenu(); return; } CloseMenu(); menuId = id; from = Kit.From;
+  public void OpenMenu(string id, string title, Func<UIElement> build, bool top = false) {
+    if (menuId == id) { CloseMenu(); return; } CloseMenu(); menuId = id; from = top ? new(from.X, 80, from.Width, 1) : Kit.From; // top: no alto, na coluna do menu anterior, para o teclado da tela não cobrir
     var name = Kit.Text(title, 19, null, 600); var close = Kit.IconButton("x", "Fechar", CloseMenu, 56, false); var head = Kit.Cols("*,auto", 8, name, close); head.Margin = new(20, 6, 6, 0);
     menuBody = new() { Content = build(), HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch }; var scroll = Kit.Scroll(menuBody); scroll.Padding = new(16, 4, 16, 16);
-    menu = new Border { Width = MenuWidth, CornerRadius = new(24), Background = Theme.Solid, BorderBrush = Theme.Hi, BorderThickness = new(1), Child = Kit.Rows("auto,*", 0, head, scroll), Shadow = new ThemeShadow(), Translation = new(0, 0, 48) };
+    menu = new Border { Width = MenuWidth, CornerRadius = new(24), Background = Theme.Solid, BorderBrush = Theme.Hi, BorderThickness = new(1), Child = Kit.Rows("auto,*", 0, head, scroll), Shadow = new ThemeShadow(), Translation = new(0, 14, 48), Opacity = 0, OpacityTransition = new() { Duration = TimeSpan.FromMilliseconds(150) }, TranslationTransition = new() { Duration = TimeSpan.FromMilliseconds(190) } }; var mine = menu; mine.Loaded += (_, _) => Hub.Ui.TryEnqueue(() => { if (menu != mine) return; mine.Opacity = 1; mine.Translation = new(0, 0, 48); });
     var outside = new Border { Width = W, Height = H, Background = Kit.Clear }; outside.PointerPressed += (_, e) => { e.Handled = true; CloseMenu(); };
     menuLayer.Children.Add(outside); menuLayer.Children.Add(menu); menu.SizeChanged += (_, _) => PlaceMenu(); if (Scenes.Current.Id == "cinema") Relayout(true); else { PlaceMenu(); Bar.Refresh(); }
   }
-  Windows.Foundation.Rect from;
+  Windows.Foundation.Rect from; /// <summary>O último toque foi com o dedo.</summary>
+  public bool Finger { get; private set; }
   public void RefreshMenu(Func<UIElement> build) { if (menuBody != null) menuBody.Content = build(); }
-  public void CloseMenu() { if (menu == null) return; menuLayer.Children.Clear(); menu = null; menuBody = null; menuId = null; if (Scenes.Current.Id == "cinema") Relayout(true); else Bar.Refresh(); }
+  public void CloseMenu() { if (menu is not { } old) return; foreach (var x in menuLayer.Children.Where(x => x != old).ToList()) menuLayer.Children.Remove(x); old.IsHitTestVisible = false; old.Opacity = 0; old.Translation = new(0, 8, 48); var t = Hub.Every(.17, () => menuLayer.Children.Remove(old)); t.Tick += (_, _) => t.Stop(); menu = null; menuBody = null; menuId = null; if (Scenes.Current.Id == "cinema") Relayout(true); else Bar.Refresh(); }
   void PlaceMenu() {
     if (menu == null) return; var pos = Prefs.Get<LookPrefs>("look").Bar; double left = pos == "left" ? 188 : 16, right = pos == "right" ? W - 188 : W - 16, low = pos == "bottom" ? H - 120 : H - 16, mh = menu.ActualHeight, cx = from.X + from.Width / 2, cy = from.Y + from.Height / 2; menu.MaxHeight = Math.Max(200, low - 16);
     double In(double v, double a, double b) => Math.Max(a, Math.Min(v, b)); double x, y;

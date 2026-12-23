@@ -53,6 +53,14 @@ public sealed class MediaControl : IMedia {
   void Do(string what, Func<Session, Windows.Foundation.IAsyncOperation<bool>> act) { var c = cur; if (c == null) { if (what == "tocar") MediaModule.Tv.PlayActive(); return; } if (!c.Own && Hub.Simulated($"{what} em {c.App}")) return; Hub.Run("Vídeo e música", async () => { if (!await act(c.S)) Log.Info($"{c.App} não aceitou {what}"); Kick(); }); }
   public void PlayPause() { if (Playing) Do("pausar", s => s.TryPauseAsync()); else Do("tocar", s => s.TryPlayAsync()); }
   public void Next() => Do("avançar", s => s.TrySkipNextAsync()); public void Previous() => Do("voltar", s => s.TrySkipPreviousAsync());
+  string spedOf = ""; double speed = 1; string Track => cur == null ? "" : cur.App + "\n" + cur.Title;
+  /// <summary>Vale para o que toca agora; na próxima faixa volta a 1.</summary>
+  public double Speed => spedOf == Track ? speed : 1;
+  public void Skip(int s) { if (cur is not { } c) return; if (!c.Own && Hub.Simulated($"pular {s} s em {c.App}")) return; Hub.Run("Vídeo e música", async () => {
+    bool ok; if (c.Own) ok = await MediaModule.Tv.Ask(c.App, $"window.__desk?.skip({s})??false"); else { var t = c.S.GetTimelineProperties(); var at = t.Position + (c.Playing ? DateTimeOffset.Now - t.LastUpdatedTime : TimeSpan.Zero) + TimeSpan.FromSeconds(s); if (t.EndTime > TimeSpan.Zero && at > t.EndTime) at = t.EndTime; ok = await c.S.TryChangePlaybackPositionAsync(Math.Max(0, at.Ticks)); }
+    if (!ok) Toast.Show($"O {c.App} não deixa pular"); }); }
+  public void SetSpeed(double x) { if (cur is not { } c) return; if (!c.Own && Hub.Simulated($"velocidade {x} em {c.App}")) return; Hub.Run("Vídeo e música", async () => {
+    var ok = c.Own ? await MediaModule.Tv.Ask(c.App, $"window.__desk?.speed({x.ToString(System.Globalization.CultureInfo.InvariantCulture)})??false") : await c.S.TryChangePlaybackRateAsync(x); if (ok) { speed = x; spedOf = Track; Changed?.Invoke(); } else Toast.Show($"O {c.App} não deixa mudar a velocidade"); }); }
   /// <summary>Pausa tudo o que toca dentro do Desk e no Spotify, e também a sessão mostrada.</summary>
   public void Pause() => Hub.Run("Vídeo e música", PauseAll);
   async Task PauseAll() {

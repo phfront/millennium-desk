@@ -21,6 +21,9 @@ public static class TestDriver {
       case "tema": Prefs.Edit<LookPrefs>("look", "", l => l.Skin = x); await Task.Delay(500); break; case "barra": Prefs.Edit<LookPrefs>("look", "", l => l.Bar = x); await Task.Delay(800); break; case "espera": await Task.Delay(int.Parse(x)); break;
       case "puxar": { var p = x.Split(','); Find<ArrangeView>(w.Root).First().TestPull(int.Parse(p[0]), double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture)); await Task.Delay(200); break; }
       case "mouse": ShelloBlock.Page.TestHover(); await Task.Delay(600); break;
+      case "volume": { var p = x.Split(','); var f = Find<Fader>(w.Root).First(f => Seen(f) && AutomationProperties.GetName(f) == "Volume da saída"); var a = f.Value; f.Test(double.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture)); Say($"volume {a:0.00} -> {f.Value:0.00}"); await Task.Delay(300); break; }
+      case "cair": Environment.FailFast("teste de queda"); break;
+      case "esperar": await Task.Delay(int.Parse(x)); break;
       case "travar": Thread.Sleep(int.Parse(x)); break; case "inicio": new FirstRun(w).Open(); await Task.Delay(500); break; case "cheia": w.TestFullscreen(); await Task.Delay(700); break;
       case "rolar": foreach (var v in Find<ScrollViewer>(w.Settings).Where(Seen)) v.ChangeView(null, double.Parse(x), null, true); await Task.Delay(300); break;
       case "segurar": w.BlockMenu(Modules.Block(x)!); await Task.Delay(400); break; case "prefs": Say($"prefs {x} = " + Db.Scalar<string>("SELECT json FROM prefs WHERE key=$1", x)); break; case "foto": await Shot(w, x); break; case "checar": Check(w, x); break;

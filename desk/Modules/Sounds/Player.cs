@@ -29,7 +29,7 @@ sealed class SoundBus : ISampleProvider, IDisposable {
 /// <summary>Toca, para e escolhe as saídas. Nada aqui depende da tela montada: trocar cena, tema ou arranjo não encosta no som.</summary>
 public sealed class SoundPlayer : ISounds, IMMNotificationClient {
   public static readonly SoundPlayer Now = new();
-  readonly BlockingCollection<Action> work = new(); readonly SoundMixer mixer = new(); readonly SoundBus?[] bus = new SoundBus?[2]; MMDeviceEnumerator? watcher; long lastUse; int fails; string failed = "";
+  readonly BlockingCollection<Action> work = new(); readonly SoundMixer mixer = new(); readonly SoundBus?[] bus = new SoundBus?[2]; MMDeviceEnumerator? watcher; long lastUse, failAt; int fails; string failed = "";
   // na thread da tela
   readonly Dictionary<long, SoundVoice> playing = new(); SoundVoice? preview; volatile SoundPrefs prefs = new();
   // lido por todos
@@ -88,9 +88,9 @@ public sealed class SoundPlayer : ISounds, IMMNotificationClient {
   SoundOutput? Want(int i) { if (i == SoundMixer.Cable) return Cable; var m = mixer.HasPreview ? SoundRouting.Private(Outputs, prefs, defaultId) : Monitor; return m?.Id == Cable?.Id ? null : m; }
   void Open(bool cable, bool monitor) { if (!Looked) return; if (cable) Open(SoundMixer.Cable); if (monitor) Open(SoundMixer.Monitor); }
   void Open(int i) {
-    var d = Want(i); if (bus[i]?.DeviceId == d?.Id && bus[i] != null) return; if (d == null) { Close(i); return; } if (failed == i + d.Id && fails >= 3) return;
-    try { var old = bus[i]; if (old != null) { mixer.SetLive(i, false); bus[i] = null; } var w = Stopwatch.StartNew(); bus[i] = new SoundBus(mixer, i, d, b => Post(() => { if (bus[b == bus[0] ? 0 : 1] != b) return; Close(b == bus[0] ? 0 : 1); fails++; failed = i + d.Id; Thread.Sleep(150); Look(); })); mixer.SetLive(i, true); old?.Dispose(); Log.Info($"Sons: saída {d.Name} aberta em {w.ElapsedMilliseconds} ms"); }
-    catch (Exception e) { fails++; failed = i + d.Id; Close(i); Log.Error("Sons", $"A saída {d.Name} não abriu", e); if (fails == 1) Toast.Show($"{d.Name} não abriu. Outro programa pode estar usando sozinho."); }
+    var d = Want(i); if (bus[i]?.DeviceId == d?.Id && bus[i] != null) return; if (d == null) { Close(i); return; } if (failed == i + d.Id && fails >= 3) { if (Environment.TickCount64 - failAt < 8000) return; fails = 0; } // desiste por 8 s, não para sempre
+    try { var old = bus[i]; if (old != null) { mixer.SetLive(i, false); bus[i] = null; } var w = Stopwatch.StartNew(); bus[i] = new SoundBus(mixer, i, d, b => Post(() => { if (bus[b == bus[0] ? 0 : 1] != b) return; Close(b == bus[0] ? 0 : 1); fails++; failAt = Environment.TickCount64; failed = i + d.Id; Thread.Sleep(150); Look(); })); mixer.SetLive(i, true); old?.Dispose(); Log.Info($"Sons: saída {d.Name} aberta em {w.ElapsedMilliseconds} ms"); }
+    catch (Exception e) { fails++; failAt = Environment.TickCount64; failed = i + d.Id; Close(i); Log.Error("Sons", $"A saída {d.Name} não abriu", e); if (fails == 1) Toast.Show($"{d.Name} não abriu. Outro programa pode estar usando sozinho."); }
   }
   /// <summary>Sem cabo a reunião não ouve: fica na barra até resolver.</summary>
   void Notice() => Pulse.Set("sounds.cable", Looked && Cable == null ? new(60, "Sons sem cabo virtual", "A reunião não ouve os sons", "Ver", () => { SoundsPage.Tab = "devices"; App.Main.OpenSettings("sounds"); }) : null);

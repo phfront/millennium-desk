@@ -157,12 +157,15 @@ public sealed class MediaBlock : Block, IRounded {
 
   // ── conversa com as páginas
   static void Js(Tab t, string s) => Hub.Run("Vídeo e música", async () => { if (t.Core != null) await t.Core.ExecuteScriptAsync(s); });
-  internal async Task PausePages() { foreach (var t in tabs.Values.ToArray()) try { if (t.Core != null) await t.Core.ExecuteScriptAsync("window.__desk?.pause()"); } catch { } }
+  /// <summary>Página travada não segura as outras nem a pausa da reunião: cada uma tem 1 s.</summary>
+  internal Task PausePages() => Task.WhenAll(tabs.Values.ToArray().Select(async t => { try { if (t.Core != null) await t.Core.ExecuteScriptAsync("window.__desk?.pause()").AsTask().WaitAsync(TimeSpan.FromSeconds(1)); } catch { } }));
+  /// <summary>Manda um comando para a página do app; false se ela não tem o que comandar.</summary>
+  internal async Task<bool> Ask(string app, string js) { var t = tabs.Values.FirstOrDefault(t => t.App.Name == app); if (t?.Core == null) return false; try { return await t.Core.ExecuteScriptAsync(js).AsTask().WaitAsync(TimeSpan.FromSeconds(2)) == "true"; } catch { return false; } }
   internal void PlayActive() { if (Top is { } t) Js(t, "window.__desk?.play()"); }
   /// <summary>Nome do app do Desk dono desta sessão do Windows, ou null se ela é de outro programa.</summary>
   internal async Task<string?> OwnerOf(string source, string title) {
     if (!source.Contains("webview2", StringComparison.OrdinalIgnoreCase) && !source.Contains("MillenniumDesk")) return null; // outros programas com WebView2 têm o mesmo nome; o título desempata
-    foreach (var t in tabs.Values.OrderByDescending(Audible).ToArray()) try { if (t.Core == null) continue; var s = JsonSerializer.Deserialize<string>(await t.Core.ExecuteScriptAsync("window.__desk?.title()??''")) ?? ""; if (s.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase)) return t.App.Name; } catch { }
+    foreach (var t in tabs.Values.OrderByDescending(Audible).ToArray()) try { if (t.Core == null) continue; var s = JsonSerializer.Deserialize<string>(await t.Core.ExecuteScriptAsync("window.__desk?.title()??''").AsTask().WaitAsync(TimeSpan.FromSeconds(1))) ?? ""; if (s.Contains(title.Trim(), StringComparison.OrdinalIgnoreCase)) return t.App.Name; } catch { }
     return null;
   }
   bool WantFill => MediaPrefs.Now.Fill && (Small || MediaModule.InCinema); static string Filling(bool on) => $"window.__desk?.fill({(on ? "true" : "false")})";

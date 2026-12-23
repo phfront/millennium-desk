@@ -82,7 +82,9 @@ public static class Sonic {
   /// <summary>O som de uma cena, passo a passo. run executa e atualiza o estado; cada passo que falha vira uma frase e os outros seguem.</summary>
   public static List<string> Scene(SceneSound c, Func<Sound> now, Func<Set> set, Action<Cmd> run, Action<double, double> sounds, Action pause) {
     var bad = new List<string>(); void Try(string what, Action a) { try { a(); } catch (Exception e) { bad.Add($"{what}: {e.Message}"); } } void All(IEnumerable<Cmd> l) { foreach (var x in l) run(x); }
-    var target = c.Output == null ? set().Out : Find(now().Outputs, c.Output);
+    // Ordem contra susto: a mídia para e o aparelho de destino abaixa antes de receber o som
+    if (c.PauseMedia) Try("Vídeo e música", pause); var target = c.Output == null ? set().Out : Find(now().Outputs, c.Output);
+    if (c.SetVolumes && target != null && target.Volume > c.OutputVolume + .005) Try("Volume da saída", () => { run(new("setVolume", target.Id, c.OutputVolume)); target = target with { Volume = c.OutputVolume }; });
     if (c.Output != null) { if (target == null) bad.Add($"{c.Output.Name} não está conectado"); else if (!(target.IsDefault && target.IsComm)) Try("Saída", () => run(new("setDefault", target.Id))); }
     if (c.Voice is "cable" or "direct") Try("Voz", () => All(Route(set(), c.Voice)));
     if (c.SetVolumes) {
@@ -93,8 +95,20 @@ public static class Sonic {
     // Programa fechado não é erro: a cena só ajusta quem está aberto
     foreach (var a in c.Apps) if (now().Apps.FirstOrDefault(x => x.Key == a.Key) is { } o && !Near(o.Volume, a.Volume)) Try(a.Name, () => run(new("setAppVolume", a.Key, a.Volume)));
     if (c.Dnd is "on" or "off") { if (!now().DndAvailable) bad.Add("Não perturbe: o Windows não deixou o Desk ler"); else if (now().Dnd != (c.Dnd == "on")) Try("Não perturbe", () => run(new("setDnd", On: c.Dnd == "on"))); }
-    if (c.PauseMedia) Try("Vídeo e música", pause);
     return bad;
+  }
+
+  /// <summary>Retrato do som, no formato de uma cena.</summary>
+  public static SceneSound Photo(Sound s, Set d, double sounds, double monitor) => new() { Output = d.Out is { Cable: false } o ? new() { Id = o.Id, Name = o.Short } : null, Voice = d.Mic == null ? "" : d.Route, Dnd = s.DndAvailable ? s.Dnd ? "on" : "off" : "", SetVolumes = true, OutputVolume = d.Out?.Volume ?? .5, MicVolume = d.Mic?.Volume ?? .8, SoundsVolume = sounds, MonitorVolume = monitor, Apps = Visible(s).Select(a => new SceneApp { Key = a.Key, Name = a.Name, Volume = a.Volume }).ToList() };
+  /// <summary>Saindo de uma cena: o som da próxima, mais a volta do que a anterior mexeu. O que alguém mudou no meio fica, e o que a próxima cena manda vale mais.</summary>
+  /// <param name="now">Retrato de agora.</param>
+  public static SceneSound Return(SceneSound left, SceneSound before, SceneSound next, SceneSound now) {
+    var same = (DeviceRef? a, DeviceRef? b) => a != null && b != null && (a.Id == b.Id || a.Name == b.Name); var r = new SceneSound { Output = next.Output, Voice = next.Voice, Dnd = next.Dnd, PauseMedia = next.PauseMedia, SetVolumes = next.SetVolumes, OutputVolume = next.OutputVolume, MicVolume = next.MicVolume, SoundsVolume = next.SoundsVolume, MonitorVolume = next.MonitorVolume, Apps = next.Apps.ToList() };
+    var outBack = next.Output == null && left.Output != null && same(now.Output, left.Output) && before.Output != null; if (outBack) r.Output = before.Output;
+    if (next.Voice == "" && left.Voice != "" && now.Voice == left.Voice) r.Voice = before.Voice; if (next.Dnd == "" && left.Dnd != "" && now.Dnd == left.Dnd) r.Dnd = before.Dnd;
+    if (left.SetVolumes && !next.SetVolumes && next.Output == null && (outBack || same(now.Output, before.Output))) { r.SetVolumes = true; double V(double n, double l, double b) => Near(n, l) ? b : n; r.OutputVolume = V(now.OutputVolume, left.OutputVolume, before.OutputVolume); r.MicVolume = V(now.MicVolume, left.MicVolume, before.MicVolume); r.SoundsVolume = V(now.SoundsVolume, left.SoundsVolume, before.SoundsVolume); r.MonitorVolume = V(now.MonitorVolume, left.MonitorVolume, before.MonitorVolume); }
+    foreach (var a in left.Apps) if (!next.Apps.Any(x => x.Key == a.Key) && now.Apps.FirstOrDefault(x => x.Key == a.Key) is { } n && Near(n.Volume, a.Volume) && before.Apps.FirstOrDefault(x => x.Key == a.Key) is { } b) r.Apps.Add(b);
+    return r;
   }
 
   static readonly HashSet<string> hidden = ["svchost", "audiodg", "explorer", "chrome-headless-shell", "millennium-desk", "millenniumdesk", "electron"];
@@ -118,6 +132,17 @@ public class MeetingWatch {
     var fresh = !any; any = true;
     if (u != null) { lost = default; if (On) { App = u.Name; return ""; } if (first == default) { first = now; early = fresh; } if (now - first < TimeSpan.FromSeconds(3.5)) return ""; On = true; Early = early; App = u.Name; Since = u.Since != default && u.Since < first ? u.Since : first; return "began"; }
     first = default; if (!On) return ""; if (lost == default) { lost = now; return ""; } if (now - lost < TimeSpan.FromSeconds(15)) return ""; On = false; Ended = lost; return "ended";
+  }
+}
+
+/// <summary>Guarda se a voz devia estar muda. O Windows pode trocar de microfone sozinho, e o novo chega aberto.</summary>
+public class MuteKeeper {
+  string mic = ""; bool want, was;
+  /// <summary>O botão ou o atalho decidiu.</summary>
+  public void Say(bool muted) => want = muted;
+  /// <returns>true: o microfone mudou e o novo precisa ser mutado.</returns>
+  public bool See(string id, bool muted) {
+    if (id == "") return false; var other = mic != "" && id != mic; if (mic == "" || !other && muted != was) want = muted; mic = id; was = muted; return other && want && !muted;
   }
 }
 

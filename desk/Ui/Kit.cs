@@ -20,11 +20,11 @@ public class Btn : Button {
   public Btn On(Action a) { Click += (_, _) => { if (Suppress || Held) { Suppress = Held = false; return; } Kit.Mark(this); try { a(); } catch (Exception e) { Log.Error("Toque", e.Message, e); Toast.Show("Algo deu errado. Veja em Ajustes, Sistema."); } }; return this; }
 }
 
-/// <summary>Controle deslizante para dedo, de 0 a 1.</summary>
+/// <summary>Controle deslizante para dedo, de 0 a 1. Só o arraste muda o valor: esbarrar no trilho não faz nada.</summary>
 public class Fader : Grid {
   readonly Border fill = new() { Height = 8, CornerRadius = new(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
   readonly Ellipse thumb = new() { Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Fill = new SolidColorBrush(Microsoft.UI.Colors.White), StrokeThickness = 1 };
-  double v; bool drag;
+  double v, from, x0; bool drag, moved;
   /// <summary>Durante o arraste.</summary>
   public event Action<double>? Changed;
   /// <summary>Ao soltar.</summary>
@@ -35,10 +35,13 @@ public class Fader : Grid {
     Height = 64; MinWidth = 100; Background = Kit.Clear; ManipulationMode = ManipulationModes.None; AutomationProperties.SetName(this, name);
     ProtectedCursor = Kit.Hand; fill.Background = Theme.Ink; thumb.Stroke = Theme.Hi; Children.Add(new Border { Height = 8, CornerRadius = new(4), Background = Theme.Hi, VerticalAlignment = VerticalAlignment.Center }); Children.Add(fill); Children.Add(thumb); v = Math.Clamp(value, 0, 1);
     SizeChanged += (_, _) => Draw();
-    PointerPressed += (_, e) => { Kit.Claim(e); drag = true; CapturePointer(e.Pointer); Move(e); e.Handled = true; }; PointerMoved += (_, e) => { if (drag) { Move(e); e.Handled = true; } };
-    void End() { if (!drag) return; drag = false; Committed?.Invoke(v); } PointerReleased += (_, e) => { End(); e.Handled = true; }; PointerCanceled += (_, _) => End(); PointerCaptureLost += (_, _) => End();
+    PointerPressed += (_, e) => { Kit.Claim(e); drag = true; moved = false; from = v; x0 = e.GetCurrentPoint(this).Position.X; CapturePointer(e.Pointer); e.Handled = true; }; PointerMoved += (_, e) => { if (drag) { Move(e); e.Handled = true; } };
+    void End() { if (!drag) return; drag = false; if (moved) Committed?.Invoke(v); } PointerReleased += (_, e) => { End(); e.Handled = true; }; PointerCanceled += (_, _) => End(); PointerCaptureLost += (_, _) => End();
   }
-  void Move(PointerRoutedEventArgs e) { v = Math.Round(Math.Clamp((e.GetCurrentPoint(this).Position.X - 16) / Math.Max(1, ActualWidth - 32), 0, 1), 2); Draw(); Changed?.Invoke(v); }
+  void Move(PointerRoutedEventArgs e) => To(e.GetCurrentPoint(this).Position.X);
+  void To(double x) { if (!moved) { if (Math.Abs(x - x0) < 6) return; moved = true; x0 = x; } var n = Math.Round(Math.Clamp(from + (x - x0) / Math.Max(1, ActualWidth - 32), 0, 1), 2); if (n == v) return; v = n; Draw(); Changed?.Invoke(v); }
+  /// <summary>Roteiro: encosta em x (0 a 1 do trilho) e, se pedido, arrasta.</summary>
+  internal void Test(double at, double by) { drag = true; moved = false; from = v; x0 = at * ActualWidth; To(x0 + 2); if (by != 0) { To(x0 + Math.Sign(by) * 7); To(x0 + by * (ActualWidth - 32)); } drag = false; if (moved) Committed?.Invoke(v); }
   void Draw() { var x = Math.Max(0, ActualWidth - 32) * v; thumb.Margin = new(x, 0, 0, 0); fill.Width = x + 16; }
 }
 
@@ -128,6 +131,8 @@ public static class Kit {
   static (uint Id, ulong At) claimed;
   /// <summary>O elemento mais de dentro fica com o "segurar"; os de fora ignoram o mesmo toque.</summary>
   internal static bool Claim(PointerRoutedEventArgs x) { var q = x.GetCurrentPoint(null); var k = (q.PointerId, q.Timestamp); if (claimed == k) return false; claimed = k; return true; }
+  /// <summary>Botão em que toque demorado continua sendo toque: o "segurar" de quem está em volta não age.</summary>
+  public static void NoHold(FrameworkElement e) => e.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, x) => Claim(x)), true);
   /// <summary>Segurar o dedo (ou botão direito). Cancela se mover mais de 10 px. O clique do Btn é ignorado.</summary>
   public static void OnHold(FrameworkElement e, Action a, int ms = 500) {
     var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; Windows.Foundation.Point p = default;

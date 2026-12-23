@@ -23,7 +23,8 @@ public static class Hub {
 public interface IVoice { bool Available { get; } bool Muted { get; } event Action? Changed; void Toggle(); void SetMuted(bool muted); }
 public record NowPlaying(string App, string Title, string Artist, bool Playing, BitmapImage? Cover);
 /// <summary>Vídeo e música. Dono: módulo Media. Changed sempre na thread da tela.</summary>
-public interface IMedia { NowPlaying? Now { get; } bool Playing { get; } event Action? Changed; void PlayPause(); void Next(); void Previous(); void Pause(); }
+public interface IMedia { NowPlaying? Now { get; } bool Playing { get; } event Action? Changed; void PlayPause(); void Next(); void Previous(); void Pause(); /// <summary>Pula segundos (negativo volta).</summary>
+  void Skip(int seconds); double Speed { get; } void SetSpeed(double x); }
 /// <summary>Sons (efeitos). Dono: módulo Sounds.</summary>
 public interface ISounds { bool AnyPlaying { get; } event Action? Changed; void StopAll(); double Volume { get; } double MonitorVolume { get; } void SetVolumes(double sounds, double monitor); }
 /// <summary>O que a página Cenas precisa saber do som do computador. Dono: módulo Audio.</summary>
@@ -32,7 +33,7 @@ public interface IAudio { IReadOnlyList<DeviceRef> Outputs { get; } IReadOnlyLis
   void Apply(Scene scene); }
 class NoAudio : IAudio { public IReadOnlyList<DeviceRef> Outputs => []; public IReadOnlyList<SceneApp> Apps => []; public SceneSound Snapshot() => new(); public event Action? Changed { add { } remove { } } public void Apply(Scene s) { } }
 class NoVoice : IVoice { public bool Available => false; public bool Muted => false; public event Action? Changed { add { } remove { } } public void Toggle() { } public void SetMuted(bool m) { } }
-class NoMedia : IMedia { public NowPlaying? Now => null; public bool Playing => false; public event Action? Changed { add { } remove { } } public void PlayPause() { } public void Next() { } public void Previous() { } public void Pause() { } }
+class NoMedia : IMedia { public NowPlaying? Now => null; public bool Playing => false; public event Action? Changed { add { } remove { } } public void PlayPause() { } public void Next() { } public void Previous() { } public void Pause() { } public void Skip(int s) { } public double Speed => 1; public void SetSpeed(double x) { } }
 class NoSounds : ISounds { public bool AnyPlaying => false; public event Action? Changed { add { } remove { } } public void StopAll() { } public double Volume => 1; public double MonitorVolume => .6; public void SetVolumes(double a, double b) { } }
 
 /// <summary>Aviso da barra: aparece um por vez, o de maior prioridade. Reunião 100, máquina 60, Claude 40, tarefa 20.</summary>

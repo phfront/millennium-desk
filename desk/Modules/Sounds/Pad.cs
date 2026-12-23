@@ -51,7 +51,7 @@ sealed class SoundTile : Btn {
     var same = SoundItem == s && style == st && w == width && h == height && selected == sel && root.Children.Count > 0; SoundItem = s; style = st; w = width; h = height; selected = sel; Width = w; Height = h; CornerRadius = new(st == PadStyle.Mini ? 12 : 14); AutomationProperties.SetName(this, s.Name);
     if (dim != dimmed) { dim = dimmed; Dim(); } if (!same) Paint(); else Sync();
   }
-  void Dim() => Opacity = dim && !playing ? .4 : 1;
+  void Dim() => Opacity = dim && !playing ? .72 : 1;
   public void Paint() { root.Children.Clear(); fill = null; Background = selected ? Theme.Gradient(SoundItem.Color, SoundItem.Color2) : style == PadStyle.Mini ? Theme.Fill : Theme.Panel; BorderBrush = style == PadStyle.Mini ? Kit.Clear : Theme.Edge; root.Children.Add(Face(selected ? Theme.Brush(SoundColors.Ink(SoundItem.Color, SoundItem.Color2)) : null)); playing = false; Sync(); }
   /// <summary>Nome e onda. ink null: nas cores do som.</summary>
   Grid Face(Brush? ink) {
