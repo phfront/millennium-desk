@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Desk 2.0 · C · Linha do dia</title>
+<!-- Protótipo, dados de exemplo. Arraste a faixa de baixo para olhar o passado e o futuro.
+     Links: #manha #noite #reuniao #foco #cinema #descanso #sons #passado #futuro #simular
+     Teclas: setas andam na faixa · Esc volta ao agora · M voz -->
+<style>
+@font-face{font-family:Anton;src:url("../../src/renderer/assets/fonts/anton-latin.woff2")}
+:root{--num:Bahnschrift,"DIN Alternate","Segoe UI Variable Display",sans-serif;--txt:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--ease:cubic-bezier(.3,.9,.25,1)}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%;overflow:hidden;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid currentColor;outline-offset:-5px}
+svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#stage{position:absolute;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;user-select:none;font:18px/1.3 var(--txt);color:var(--ink);background:var(--bg);transition:background .35s,color .2s;
+ --mut:color-mix(in srgb,var(--ink) 76%,var(--bg));--line:color-mix(in srgb,var(--ink) 16%,var(--bg));--fill:color-mix(in srgb,var(--ink) 8%,var(--bg));--reu:#b3245f;--tar:#1f55a8;--cla:#a84a12;--lim:#1d6b47}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+h2{font:600 17px/1.2 var(--txt);color:var(--mut)}
+[hidden]{display:none!important}
+
+/* coluna do momento */
+#col{position:absolute;left:0;top:0;width:603px;height:740px;padding:18px 28px 16px;display:flex;flex-direction:column;justify-content:space-between}
+#t{display:flex;align-items:flex-end;gap:20px}
+#t b{font-size:156px;line-height:.8;font-weight:600;letter-spacing:-.02em;padding-top:14px}
+#t span{font-size:19px;line-height:1.25}
+#pulse{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;padding:6px 6px 6px 20px;border-radius:18px;background:var(--fill)}
+#pulse small{display:block;font-size:16px;color:var(--mut)}
+#pulse button{height:64px;padding:0 24px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:650;flex:none}
+#mic{height:88px;border-radius:18px;background:#fff;color:#16202e;display:flex;align-items:center;justify-content:center;gap:16px;font-size:26px;font-weight:700;box-shadow:inset 0 0 0 2px #16202e22}
+#mic svg{width:38px;height:38px}#mic small{font-size:16px;font-weight:500}
+#mic.mute{background:#cf2e24;color:#fff}
+#fav{display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:68px;gap:4px}
+.snd{position:relative;overflow:hidden;padding:7px 9px;border-radius:8px;display:flex;align-items:flex-end;font:400 21px/1.02 Anton,Impact,sans-serif;text-transform:uppercase;color:#fff;background:var(--c)}
+.snd span{position:relative}
+.snd::before{content:"";position:absolute;inset:0;background:#0007;transform:scaleX(0);transform-origin:0 0}
+.snd.play::before{animation:fill var(--d) linear forwards}
+@keyframes fill{from{transform:scaleX(.04)}to{transform:none}}
+#fav .ctl{border-radius:8px;background:var(--fill);display:grid;place-content:center;text-align:center;font-weight:600;font-size:16px}
+.ctl.on{background:var(--ink)!important;color:var(--bg)}
+#stop.hot{background:#cf2e24!important;color:#fff}
+#go{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#go button{height:68px;border-radius:12px;display:grid;place-content:center;justify-items:center;gap:3px;font-size:15px;font-weight:600}
+#go button.on{background:var(--fill);box-shadow:inset 0 -4px var(--ink)}
+#mini{display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;font-size:15px;color:var(--mut)}
+#mini b{display:block;font:600 21px/1.1 var(--num);color:var(--ink)}#mini .bad b{color:#fff;background:#cf2e24;border-radius:5px;padding:0 5px}
+
+/* direita: vídeo, lado, painel */
+#vid{position:absolute;left:605px;top:0;width:1315px;height:740px;background:#000;overflow:hidden;transition:all .5s var(--ease)}
+#vid svg{width:100%;height:100%;display:block}
+.win #vid{width:462px;height:260px}
+.cine #vid{left:64px;width:1792px;height:1008px}
+#vid.pause svg{opacity:.35}
+#side{position:absolute;left:1067px;top:0;width:853px;height:260px;padding:22px 32px;display:none}
+#main{position:absolute;left:605px;top:260px;width:1315px;height:480px;display:none;border-top:2px solid var(--line)}
+.win #side,.win #main{display:block}
+.g48{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(4,1fr);gap:3px;height:100%;padding:3px 0 0 3px}
+.g48 .snd{border-radius:0;font-size:21px}
+.sp{display:grid;grid-template-columns:1fr 1fr;gap:44px;height:100%}
+.pad{padding:24px 32px;height:100%}
+.m{display:grid;grid-template-columns:78px 1fr 58px;gap:14px;align-items:center;min-height:40px}
+.m u{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.m u::before{content:"";display:block;height:100%;width:calc(var(--v)*1%);background:var(--ink)}
+.m b{font:600 22px/1 var(--num);text-align:right}
+.q{display:grid;grid-template-columns:60px 1fr auto;align-items:baseline;gap:10px;min-height:52px;margin-top:8px}.q b{font-size:36px;font-weight:600}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill);border-radius:16px;margin:8px 0 14px}
+.seg button{height:66px;border-radius:14px;text-align:center;font-weight:600}.seg .on{background:var(--reu);color:#fff}
+.vu{display:flex;gap:3px;height:30px;margin-top:10px}.vu i{flex:1;border-radius:2px;background:var(--line)}.vu i.on{background:var(--reu)}
+.big{font-size:88px;line-height:1;font-weight:600}
+.note{font-size:16px;color:var(--mut)}
+.now{font-size:38px;line-height:1.12;font-weight:650;letter-spacing:-.01em;margin:8px 0 18px;text-wrap:balance}
+.btn{height:68px;padding:0 24px;border-radius:16px;background:var(--ink);color:var(--bg);font-weight:650;white-space:nowrap}
+.btn.alt{background:var(--fill);color:var(--ink)}
+.row{display:grid;grid-template-columns:86px 1fr auto;align-items:center;gap:14px;min-height:82px;border-top:2px solid var(--line)}
+.row>.num{font-weight:600}.row small{display:block;font-size:16px;color:var(--mut)}
+.bars{display:flex;align-items:flex-end;gap:10px;height:300px;margin-top:20px}
+.bars div{flex:1;text-align:center;font-size:16px}.bars b{display:block;font:600 24px/1.4 var(--num)}.bars i{display:block;border-radius:6px 6px 0 0;margin-bottom:6px;border:2px solid var(--line)}
+.sims{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}.sims button{height:96px}
+
+/* a faixa */
+#strip{position:absolute;left:0;top:740px;width:1920px;height:340px;overflow:hidden;touch-action:none;cursor:grab;border-top:2px solid var(--line)}
+#strip:active{cursor:grabbing}
+#belt{position:absolute;left:605px;top:0;height:100%;width:0;will-change:transform}
+#sky{position:absolute;top:0;height:82px;left:-800px;width:7200px}
+.h{position:absolute;top:0;height:82px;width:200px;padding:9px 0 0 10px;font-size:16px;border-left:2px solid currentColor;line-height:1.3}
+.h b{font:600 27px/1.1 var(--num);display:block}
+.lane{position:absolute;left:-800px;width:7200px;height:64px;border-top:1px solid var(--line)}
+.ev{position:absolute;height:64px;padding:2px 1px;font-size:15px;line-height:1.15;font-weight:600}
+.ev span{height:100%;border-radius:10px;padding:0 9px;display:flex;align-items:center;color:#fff;background:var(--k);overflow:hidden}
+.ev.past span{background:color-mix(in srgb,var(--k) 16%,var(--bg));color:var(--ink);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--k) 65%,var(--ink))}
+.ev.plan span{background:color-mix(in srgb,var(--k) 12%,var(--bg));color:var(--ink);outline:2px dashed color-mix(in srgb,var(--k) 65%,var(--ink));outline-offset:-2px}
+.ev.warn span{background:#ffb648;color:#231500}
+#nowl{position:absolute;top:82px;bottom:0;width:4px;margin-left:-2px;background:#cf2e24}
+#head{position:absolute;left:603px;top:0;width:4px;height:100%;background:var(--ink);pointer-events:none}
+#head::before{content:"";position:absolute;left:-10px;top:0;border:12px solid transparent;border-top:16px solid var(--ink)}
+#lab{position:absolute;left:0;top:0;width:150px;height:100%;background:var(--bg);border-right:2px solid var(--line);transition:background .35s}
+#lab button{display:block;width:100%;height:64px;padding:0 14px 0 24px;font-weight:650;border-top:1px solid var(--line);line-height:1.15}
+#lab button:first-child{height:82px;border:0}
+#lab small{display:block;font-size:15px;font-weight:500;color:var(--mut)}
+#lab .on{background:var(--ink);color:var(--bg)}#lab .on small{color:inherit}
+.cine{background:#000!important}.cine #strip,.cine #col{display:none}
+
+/* cinema: o dia vira um fio */
+#thin{position:absolute;inset:1008px 0 0;background:#000;color:#fff;display:none;align-items:center;gap:20px;padding:0 64px}
+.cine #thin{display:flex}
+#thin .num{font-size:34px;font-weight:600}
+#thin button{height:64px;padding:0 22px;font-weight:600;display:flex;align-items:center;gap:10px}#thin .mute{background:#cf2e24}
+#thin .hot{background:#ffb648;color:#231500}
+#day{flex:1;height:10px;position:relative}#day i{position:absolute;top:-7px;width:4px;height:24px;background:#fff}
+#day s{position:absolute;top:0;height:10px;border-radius:3px}
+
+/* descanso: o sol percorre o dia */
+#rest{position:absolute;inset:0;background:var(--sky);color:var(--ink);display:none;width:100%;z-index:9}
+.rest #rest{display:block}
+#rest svg{position:absolute;inset:0;width:100%;height:100%}
+#rest b{position:absolute;left:0;right:0;top:150px;text-align:center;font-size:380px;line-height:.9;font-weight:600;letter-spacing:-.02em}
+#rest p{position:absolute;left:0;right:0;top:540px;text-align:center;font-size:40px}
+#rest div{position:absolute;left:96px;right:96px;bottom:44px;display:flex;justify-content:space-between;font-size:26px;color:#fff}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+ <section id="col">
+  <div id="t"><b class="num"></b><span></span></div>
+  <div id="pulse" aria-live="polite"></div>
+  <button id="mic" data-a="mic"></button>
+  <div id="fav"></div>
+  <div id="go"></div>
+  <div id="mini"></div>
+ </section>
+ <section id="vid"></section>
+ <section id="side"></section>
+ <section id="main"></section>
+ <section id="strip" aria-label="Linha do dia. Arraste para olhar outro momento."><div id="belt"></div><div id="head"></div>
+  <div id="lab"><button data-v="clima">Clima<small>por hora</small></button><button data-v="reuniao">Reuniões<small>falta agenda</small></button><button data-v="tarefas">Tarefas<small>do trabaia</small></button><button data-v="claude">Claude<small>sessões</small></button><button data-v="claude" data-x>Limites<small>renovação</small></button></div></section>
+ <div id="thin"></div>
+ <button id="rest" data-a="rest" aria-label="Voltar ao painel"><svg viewBox="0 0 1920 1080"></svg><b class="num"></b><p></p><div><span id="rm"></span><span>Toque para voltar</span></div></button>
+</div>
+<script>
+{
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)];
+const P={mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4',mico:'M9 9v2a3 3 0 0 0 5 2M15 10V5a3 3 0 0 0-6-1M5 11a7 7 0 0 0 11 5.700M19 11l-.5 2.500M12 18v4M3 3l18 18',play:'m7 4 13 8-13 8z',music:'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0',chat:'M4 4h16v11l-4 4h-4l-3 3v-3H4zM10 8v4M15 8v4',film:'M3 5h18v14H3zM10 9l5 3-5 3z',moon:'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z',flask:'M9 3h6M10 3v6L4 20h16L14 9V3'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+const W=200,two=n=>String(n).padStart(2,'0'),hm=t=>{const m=Math.round(((t%24+24)%24)*60)%1440;return two(m/60|0)+':'+two(m%60)};
+const dur=h=>{const m=Math.round(Math.abs(h)*60);return m<60?m+' min':(m/60|0)+' h'+(m%60?' '+two(m%60):'')};
+const S={now:14+20/60,t:14+20/60,view:'video',mic:true,cine:false,rest:false,meet:null,wait:true,cpu:false,app:0,seg:[0,0]};
+const live=()=>Math.abs(S.t-S.now)<.001;
+
+// ── o dia de exemplo; horas em decimal
+const M=[{s:9.5,e:10,n:'Alinha­mento'},{s:14.5,e:15.25,n:'Revisão da entrega'},{s:17,e:17.5,n:'Planeja­mento'}];
+let K=[{s:8,e:9.4,r:'CRG-12',n:'Corrigir aviso duplicado de entrega'},{s:10.2,e:11.9,r:'CLQ-28',n:'Mostrar encaixes do dia na tela de horários'},{s:13.25,e:14.45,r:'CRG-15',n:'Relatório mensal em PDF'},{s:15.5,e:16.75,r:'FML-3',n:'Convite por link com prazo'}];
+let Q=[{r:'CLQ-31',n:'Revisar os textos do primeiro acesso'},{r:'CRG-18',n:'Filtro por região no mapa'},{r:'FML-5',n:'Exportar a lista em planilha'}];
+const C=[{s:8.5,e:10.1,n:'site-vendas',d:'Checkout: 42 testes passaram'},{s:10.75,e:12.2,n:'app-agenda',d:'Rota nova de horários'},{s:13.6,e:14.2,n:'app-agenda',d:'Pergunta: manter a rota antiga por mais uma versão?',ask:1},{s:15.4,e:16.2,n:'site-vendas',d:'Ajustes do carrinho',late:1},{s:18.2,e:19.4,n:'relatórios',d:'Exportação em PDF',late:1}];
+const L=[{s:7,n:'Conta A renova'},{s:12,n:'Conta A renova'},{s:17,n:'Conta A renova'},{s:19,n:'Conta B: semana nova'},{s:22,n:'Conta A renova'}];
+const T=[24,24,23,23,22,23,24,26,27,29,30,32,33,33,33,33,33,32,31,29,28,27,26,25],temp=t=>T[((Math.floor(t)%24)+24)%24];
+const cond=t=>{t=(t%24+24)%24;return t>=17&&t<19?'pancada de chuva':t<5.3||t>20?'céu limpo':t<10?'sol':'sol entre nuvens'};
+
+// ── luz do dia: nascer 5h20, pôr do sol 20h
+const KEY=[[0,'0b1230'],[4.6,'1a1c44'],[5.2,'4a2b52'],[5.4,'f6d2bd'],[7.5,'e2f0f6'],[12,'d9ebfb'],[16,'f0efdc'],[18.5,'fbdcab'],[19.8,'f5b486'],[20,'6e2b42'],[21,'30214f'],[23,'0e1536'],[24,'0b1230']];
+const rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
+const sky=t=>{t=(t%24+24)%24;const i=KEY.findIndex(k=>k[0]>t),a=KEY[i-1],b=KEY[i],f=(t-a[0])/(b[0]-a[0]),A=rgb(a[1]),B=rgb(b[1]);return A.map((v,j)=>Math.round(v+(B[j]-v)*f))};
+const lum=c=>{const[r,g,b]=c.map(v=>(v/=255)<=.04?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
+const css=c=>`rgb(${c})`,ink=c=>lum(c)>.2?'#121a28':'#f5f3ee';
+
+// ── sons
+const SN='Du bist gut|Sem aura|Faaah|Boom|Makita|Nemesis|Peteco|Wow|Kozak|Guitarra humana|Olha o frango|Farmar aura|Bolinha de golfe|Ronaldo|Parabéns|Dexter|Veneno completo|Créditos|Aviso|Kaiba|Dom dom|Palmas|Grilo|Suspense|Rufar|Trombone|Vitória|Errou|Buzina|Sino|Trovão|Risada|Uau|Corneta|Plim|Game over|Fase nova|Moeda|Silêncio|Alarme|Violino|Aplausos|Vaia|Drama|Gol|Apito|Tcharam|Fim'.split('|');
+const SC=['#a83a2e','#1f6f8f','#5a4fb5','#8a5a0a','#2c7443','#a0357a'];
+const snd=i=>`<button class="snd" data-a="snd" style="--c:${SC[(i*5+(i/8|0))%6]};--d:${1.4+i%5*.6}s"><span>${SN[i]}</span></button>`;
+const all48=SN.map((_,i)=>snd(i)).join('');
+$('#fav').innerHTML=[0,1,2,3].map(snd).join('')+'<button class="ctl" data-v="sons">Todos os sons</button>'+[4,5,6,7].map(snd).join('')+'<button class="ctl" id="stop" data-a="stop">Parar</button>';
+$('#go').innerHTML=[['play','YouTube','app0'],['music','Spotify','app1'],['chat','Twitch','app2'],['film','Cinema','cine'],['moon','Descanso','rest'],['flask','Simular','sim']].map(a=>`<button data-a="${a[2]}">${ic(a[0])}${a[1]}</button>`).join('');
+// vídeo de exemplo: um palco, desenhado
+$('#vid').innerHTML=`<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Vídeo de exemplo: banda no palco"><rect width="1600" height="900" fill="#1b1033"/><path fill="#6b2f8f" d="M250 0h170l330 720H60z"/><path fill="#c2456b" d="M720 0h160l260 720H460z"/><path fill="#e88a4a" d="M1180 0h170l190 720H850z"/><path fill="#120a24" d="M0 700h1600v200H0z"/><g fill="#0b0617"><circle cx="800" cy="330" r="62"/><path d="M735 400h130l34 190-36 8v170h-50V610h-26v158h-50V598l-36-8z"/><path d="M640 470l300 60 14 34-310-54z"/><circle cx="380" cy="400" r="50"/><path d="M328 460h104l26 300h-46l-32-150-32 150h-46z"/><path d="M1110 560h260v200h-260z"/><circle cx="1240" cy="450" r="52"/><path d="M1185 505h110l20 90h-150z"/></g><g fill="#0b0617">${Array.from({length:17},(_,i)=>`<circle cx="${i*100}" cy="${850+i%3*14}" r="56"/>`).join('')}</g></svg>`;
+
+const meters=()=>[['CPU',S.cpu?97:32],['RAM',57],['GPU',22],['Disco',6]].map(m=>`<div class="m"><span>${m[0]}</span><u style="--v:${m[1]}"></u><b>${m[1]}%</b></div>`).join('');
+const sysSide=()=>`<div class="sp"><div><h2>Este computador</h2>${meters()}</div><div><h2>Cotações</h2><div class="q"><span>USD</span><b class="num">R$ 5,65</b><span class="num">−0,20%</span></div><div class="q"><span>GBP</span><b class="num">R$ 7,20</b><span class="num">−0,57%</span></div></div></div>`;
+const cur=t=>K.find(k=>k.s<=t&&k.e>t),ago=e=>S.now-e.s;
+const claudeRows=()=>[[S.wait&&S.now>14?'espera':'livre','app-agenda',S.wait&&S.now>14?C[2].d:'Rodando a rota nova'],['roda','site-vendas','Rodando os testes do checkout'],['parada','relatórios','Terminou a exportação']].map(r=>`<div class="row" style="grid-template-columns:1fr auto"><span>${r[1]}<small>${r[2]}</small></span>${r[0]=='espera'?'<button class="btn" data-a="reply">Responder</button>':`<span class="note">${r[0]=='parada'?'parada':'rodando'}</span>`}</div>`).join('');
+const VIEW={
+ sons:()=>[sysSide(),`<div class="g48">${all48}</div>`],
+ reuniao:()=>[`<div class="sp"><div><h2>${S.meet?'Em reunião desde '+hm(S.meet.s):'Nenhuma reunião detectada'}</h2><div class="big num" id="mt">${mt()}</div><h2 style="margin-top:14px">O que a reunião ouve</h2><div class="vu">${'<i></i>'.repeat(28)}</div><p class="note" style="margin-top:10px">Horário futuro exige ligar uma agenda.</p></div><div><h2>Minha voz</h2>${seg(0,'Voz + Sons','Só a voz')}<h2>Ouvir em</h2>${seg(1,'Fone','Caixa')}</div></div>`,`<div class="g48">${all48}</div>`],
+ tarefas:()=>{const c=cur(S.now);return[`<h2>Claude</h2>${claudeRows().split('<div class="row"').slice(0,3).join('<div class="row"')}`,`<div class="pad sp"><div><h2>${c?`Agora, há ${dur(ago(c))}`:'Agora'}</h2><div class="now">${c?c.n:'Nada em andamento. Comece uma da fila.'}</div>${c?`<span class="num">${c.r}</span><div style="margin-top:18px"><button class="btn" data-a="done">Concluir</button></div>`:''}</div><div><h2 style="margin-bottom:12px">Pronto para fazer</h2>${Q.map((q,i)=>`<div class="row"><span class="num">${q.r}</span><span>${q.n}</span><button class="btn alt" data-a="start" data-i="${i}">Começar</button></div>`).join('')||'<p>Fila vazia.</p>'}</div></div>`]},
+ claude:()=>[sysSide(),`<div class="pad sp"><div><h2 style="margin-bottom:12px">Sessões</h2>${claudeRows()}</div><div><h2 style="margin-bottom:12px">Limites</h2>${[['A, 5 h',36],['A, sem.',23],['B, 5 h',0],['B, sem.',61]].map(m=>`<div class="m" style="min-height:62px"><span>${m[0]}</span><u style="--v:${m[1]}"></u><b>${m[1]}%</b></div>`).join('')}<p class="note" style="margin-top:14px">${(l=>l?`Próxima renovação: ${l.n.split(/ renova|:/)[0]}, em ${dur(l.s-S.now)}`:'Nenhuma renovação até o fim do dia')(L.find(l=>l.s>S.now))}</p></div></div>`],
+ clima:()=>{const h=Array.from({length:12},(_,i)=>Math.floor(S.now)+i);return[sysSide(),`<div class="pad"><h2>Florianópolis, próximas 12 horas. Londres agora: ${hm(S.now+3)}, 12°, nublado</h2><div class="bars">${h.map(x=>`<div><b>${temp(x)}°</b><i style="height:${(temp(x)-18)*13}px;background:${css(sky(x))}"></i>${two(x%24)}h</div>`).join('')}</div></div>`]},
+ sim:()=>[sysSide(),`<div class="pad"><h2>Só no protótipo: mude a hora ou faça algo acontecer</h2><div class="sims"><button class="btn alt" data-a="h" data-h="8.17">Manhã, 08:10</button><button class="btn alt" data-a="h" data-h="14.3334">Tarde, 14:20</button><button class="btn alt" data-a="h" data-h="21.67">Noite, 21:40</button><button class="btn" data-a="meet">${S.meet?'A reunião terminou':'O Teams abriu o microfone'}</button><button class="btn" data-a="ask">Claude espera você</button><button class="btn" data-a="cpu">${S.cpu?'CPU normal':'CPU no talo'}</button></div></div>`],
+ tempo:()=>{const t=S.t,past=t<S.now,at=a=>a.filter(x=>x.s<=t+.001&&x.e>t),near=a=>a.filter(x=>x.s>t)[0],o=[];
+  at(M).forEach(m=>o.push(['Reunião',m.n,`${hm(m.s)} às ${hm(m.e)}${past?'':', vindo da agenda'}`]));
+  at(K).forEach(k=>o.push([k.r,k.n,past?(k.e<=S.now?`Feita, levou ${dur(k.e-k.s)}`:'Em andamento'):'Reservada para esta hora']));
+  if(past)at(C).filter(c=>c.s<S.now).forEach(c=>o.push(['Claude',c.n,c.d]));
+  L.filter(l=>Math.abs(l.s-t)<.5).forEach(l=>o.push(['Limite',l.n,'Às '+hm(l.s)]));
+  const nx=[near(M),near(K)].filter(Boolean).sort((a,b)=>a.s-b.s)[0];
+  if(!o.length)o.push(['',past?'Nada registrado neste momento':'Livre',nx?`${nx.n} começa ${dur(nx.s-t)} depois`:'Até o fim do dia']);
+  const busy=at(K)[0]||at(M)[0];
+  return[`<div class="sp"><div><h2>${past?'Fazia':'Deve fazer'} em Florianópolis</h2><div class="big num" style="margin:14px 0">${temp(t)}°</div>${cond(t)}</div><div><h2>Londres</h2><div class="big num" style="margin:14px 0">${hm(t+3)}</div>12°, nublado</div></div>`,
+  `<div class="pad ${past||busy?'':'sp'}"><div><h2 style="margin-bottom:12px">${past?'O que aconteceu':'O que vem'} às ${hm(t)}</h2>${o.slice(0,4).map(r=>`<div class="row" style="font-size:23px"><span class="num" style="font-size:18px">${r[0]}</span><span>${r[1]}<small>${r[2]}</small></span></div>`).join('')}</div>${past||busy?'':`<div><h2 style="margin-bottom:12px">Reservar esta hora para</h2>${Q.map((q,i)=>`<div class="row"><span class="num">${q.r}</span><span>${q.n}</span><button class="btn alt" data-a="plan" data-i="${i}">Reservar</button></div>`).join('')||'<p>Fila vazia.</p>'}</div>`}</div>`]}
+};
+const mt=()=>{const x=S.meet?Math.max(0,Math.round((S.now-S.meet.s)*3600)):0;return two(x/60|0)+":"+two(x%60)};
+const seg=(n,a,b)=>`<div class="seg">${[a,b].map((x,i)=>`<button data-a="seg" data-n="${n}" data-i="${i}" class="${S.seg[n]==i?'on':''}">${x}</button>`).join('')}</div>`;
+
+const ev=(x,top,k,label,cls,i)=>`<button class="ev ${cls}" data-t="${x.at??x.s}" style="left:${x.s*W}px;top:${top}px;width:${(x.e-x.s)*W}px;--k:var(--${k})"><span>${label}</span></button>`;
+const belt=()=>{
+ let h=`<div id="sky" style="background:linear-gradient(90deg,${Array.from({length:145},(_,i)=>css(sky(-4+i/4))+' '+(i/1.44)+'%').join(',')})"></div>`;
+ for(let x=-4;x<32;x++){const c=ink(sky(x+.2));h+=`<div class="h" style="left:${x*W}px;color:${c}">${x==24?'amanhã, 00h':x==0?'hoje, 00h':two((x+24)%24)+'h'}<b>${temp(x)}°</b></div>`}
+ [82,146,210,274].forEach(t=>h+=`<div class="lane" style="top:${t}px"></div>`);
+ const st=x=>x.e<=S.now?'past':x.s>S.now?'plan':'';
+ M.forEach(m=>h+=ev(m,82,'reu',m.n,st(m)));
+ K.forEach(k=>h+=ev(k,146,'tar',(k.e-k.s<.35?'':k.r+(k.e-k.s>.9?' '+k.n:'')),st(k)));
+ C.filter(c=>c.s<=S.now).forEach(c=>{const w=c.ask&&S.wait,e=Math.max(c.s+.1,w?Math.max(c.e,Math.min(S.now,15.4)):Math.min(c.e,S.now));h+=ev({s:c.s,e},210,'cla',w?'app-agenda espera':c.n,w?'warn':e<S.now?'past':'')});
+ L.forEach(l=>h+=ev({s:l.s,e:l.s+.95},274,'lim',l.n,l.s<S.now?'past':'plan'));
+ $('#belt').innerHTML=h+`<div id="nowl" style="left:${S.now*W}px"></div>`;
+};
+const pulse=()=>{
+ if(!live())return['Olhando '+(S.t<S.now?'para trás':'para a frente'),`Agora são ${hm(S.now)}`,'Voltar ao agora','back'];
+ if(S.meet&&S.view!='reuniao')return['O Teams abriu o microfone','Parece que a reunião começou','Entrar','enter'];
+ if(S.meet)return['Não perturbe ligado',S.wait&&S.now>14?'1 aviso guardado para depois':'Nenhum aviso guardado','Encerrar','meet'];
+ if(S.cpu)return['CPU em 97% há 2 minutos','node.exe usa quase tudo','Entendi','cpu'];
+ if(S.wait&&S.now>14&&S.view!='claude')return['O Claude espera você','app-agenda, desde 14:12','Ver','claude'];
+ const n=[...M,...K].filter(x=>x.s>S.now).sort((a,b)=>a.s-b.s)[0];
+ return n?[n.n,`Começa em ${dur(n.s-S.now)}`,'Ver','next',n.s]:['Dia encerrado',`${K.filter(k=>k.e<=S.now).length} tarefas feitas`];
+};
+const pan=()=>{$('#belt').style.transform=`translateX(${-S.t*W}px)`;const c=sky(S.t),s=$('#stage');s.style.setProperty('--bg',css(c));s.style.setProperty('--ink',ink(c));
+ $('#t b').textContent=hm(S.t);
+ $('#t span').innerHTML=live()?`${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'short'}).replace(', ','<br>').replace('.','')}<br>${temp(S.t)}°, ${cond(S.t)}`:`<strong>${S.t<S.now?'há':'daqui a'} ${dur(S.t-S.now)}</strong><br>${temp(S.t)}°, ${cond(S.t)}`};
+let shown='';
+const draw=(light)=>{
+ const s=$('#stage'),v=live()?S.view:'tempo';
+ s.className=(S.cine&&live()?'cine ':'')+(v!='video'&&!(S.cine&&live())?'win ':'')+(S.rest?'rest':'');
+ if(!light)belt();pan();
+ const p=pulse();$('#pulse').innerHTML=`<div>${p[0]}<small>${p[1]}</small></div>${p[2]?`<button data-a="${p[3]}"${p[4]?` data-h="${p[4]}"`:''}>${p[2]}</button>`:''}`;
+ const m=$('#mic');m.className=S.mic?'':'mute';m.innerHTML=ic(S.mic?'mic':'mico')+(S.mic?'Voz aberta':'Voz muda')+`<small>toque para ${S.mic?'mutar':'abrir'}</small>`;
+ $('#mini').innerHTML=[['CPU',(S.cpu?97:32)+'%',S.cpu],['RAM','57%'],['GPU','22%'],['Disco','6%'],['USD','R$ 5,65'],['GBP','R$ 7,20']].map(x=>`<span class="${x[2]?'bad':''}">${x[0]}<b>${x[1]}</b></span>`).join('');
+ $('#vid').classList.toggle('pause',!!S.meet&&S.view=='reuniao'||S.rest);
+ $$('[data-v]').forEach(b=>b.classList.toggle('on',live()&&b.dataset.v==S.view&&!('x'in b.dataset)));
+ $$('#go button').forEach((b,i)=>b.classList.toggle('on',i==S.app||(i==5&&S.view=='sim'&&live())));
+ // não recriar a grade de sons enquanto um som toca
+ if(v!='video'&&!((v=='sons'||v=='reuniao')&&shown==v&&light)){const[a,b]=VIEW[v]();$('#side').innerHTML=a;$('#main').innerHTML=b}
+ shown=v;
+ $('#thin').innerHTML=`<span class="num">${hm(S.now)}</span><div id="day" style="background:linear-gradient(90deg,${Array.from({length:49},(_,i)=>css(sky(i/2))+' '+i/.48+'%').join(',')})">${M.map(m=>`<s style="left:${m.s/.24}%;width:${(m.e-m.s)/.24}%;background:#ff5f9a"></s>`).join('')}<i style="left:${S.now/.24}%"></i></div>${S.meet?'<button class="hot" data-a="enter">Entrar na reunião</button>':''}<button data-a="mic" class="${S.mic?'':'mute'}">${ic(S.mic?'mic':'mico')}${S.mic?'Voz aberta':'Voz muda'}</button><button data-a="cine">Sair do Cinema</button>`;
+ if(S.rest){const t=S.now,day=t>5.3&&t<20,f=day?(t-5.3)/14.7:((t+4)%24)/9.3,x=160+1600*f,y=760-560*Math.sin(Math.PI*f);
+  const c=sky(t);s.style.setProperty('--sky',css(c));
+  $('#rest svg').innerHTML=`<path d="M160 760Q960 -360 1760 760" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="${x}" cy="${760-1120*f*(1-f)*2*.5*2*.5*2}" r="56" fill="${day?'#ffb52e':'#e9ecf5'}"/><path fill="#33566e" d="M0 800c240-90 420-60 700-20 320 40 640-120 1220-30v330H0z"/><path fill="#173247" d="M0 920c400-70 800 30 1200-10 300-30 500-40 720-10v180H0z"/>`;
+  $('#rest b').textContent=hm(t);$('#rest p').textContent=`${temp(t)}°, ${cond(t)}`;$('#rm').textContent=S.wait&&t>14?'O Claude espera você em app-agenda':(n=>n?`A seguir: ${n.n.replace(/\u00ad/g,'')}, às ${hm(n.s)}`:'Dia encerrado')([...M,...K].filter(x=>x.s>t).sort((a,b)=>a.s-b.s)[0])}
+};
+let raf;const to=(t)=>{cancelAnimationFrame(raf);t=Math.max(0,Math.min(23.98,t));if(Math.abs(t-S.now)<.07)t=S.now;const a=S.t,t0=performance.now();
+ const f=n=>{const k=Math.min(1,(n-t0)/380),e=1-(1-k)**3;S.t=k==1?t:a+(t-a)*e;if(k<1){pan();raf=requestAnimationFrame(f)}else draw()};raf=requestAnimationFrame(f)};
+const reset=h=>{S.now=S.t=+h;S.meet=null;S.cine=S.rest=false;draw()};
+const meet=()=>{if(S.meet){S.meet.e=Math.max(S.now,S.meet.s+.1);S.meet=null;if(S.view=='reuniao')S.view='video'}else{let m=M.find(m=>m.s-S.now<.34&&m.e>S.now);if(!m)M.push(m={s:S.now,e:Math.min(24,S.now+.5),n:'Reunião'});if(m.s>S.now)m.s=S.now;S.meet=m;if(S.view=='sim')S.view='video'}S.rest=false;S.t=S.now;draw()};
+const A={mic(){S.mic=!S.mic;draw(1)},snd(b){b.classList.toggle('play');hot()},stop(){$$('.play').forEach(b=>b.classList.remove('play'));hot()},
+ app0(){S.app=0;S.view='video';to(S.now)},app1(){S.app=1;S.view='video';to(S.now)},app2(){S.app=2;S.view='video';to(S.now)},
+ cine(){S.cine=!S.cine;S.t=S.now;draw()},rest(){S.rest=!S.rest;S.t=S.now;draw()},sim(){S.view=S.view=='sim'&&live()?'video':'sim';to(S.now)},
+ back(){to(S.now)},enter(){S.view='reuniao';S.cine=false;draw()},meet,cpu(){S.cpu=!S.cpu;draw()},ask(){S.wait=true;if(S.now<14.2)S.now=S.t=14.3334;draw()},reply(){S.wait=false;draw()},
+ claude(){S.view='claude';draw()},next(b){to(+b.dataset.h)},h(b){reset(b.dataset.h)},seg(b){S.seg[b.dataset.n]=+b.dataset.i;draw()},
+ done(){const c=cur(S.now);if(c)c.e=S.now;draw()},start(b){const c=cur(S.now),q=Q.splice(b.dataset.i,1)[0];if(c)c.e=S.now;K=K.filter(k=>k.s<=S.now||k.s>=S.now+1);K.push({...q,s:S.now,e:Math.min(24,S.now+1)});K.sort((a,b)=>a.s-b.s);draw()},
+ plan(b){const q=Q.splice(b.dataset.i,1)[0],n=K.filter(k=>k.s>S.t).sort((a,b)=>a.s-b.s)[0];K.push({...q,s:S.t,e:Math.min(24,S.t+1,n?n.s:24)});K.sort((a,b)=>a.s-b.s);draw()}};
+const hot=()=>$('#stop').classList.toggle('hot',!!$('.play'));
+document.addEventListener('animationend',e=>{e.target.classList.remove('play');hot()});
+let drag=null,scale=1,moved=false;
+$('#stage').addEventListener('click',e=>{if(moved){moved=false;return}const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.a)A[b.dataset.a](b);
+ else if(b.dataset.v){const v=b.dataset.v;S.view=S.view==v&&live()?'video':v;if(live())draw();else to(S.now)}
+ else if(b.dataset.t)to(+b.dataset.t+.02)});
+const st=$('#strip');
+st.addEventListener('pointerdown',e=>{if(e.target.closest('#lab'))return;cancelAnimationFrame(raf);moved=false;drag={x:e.clientX,t:S.t,vx:0,lx:e.clientX,lt:e.timeStamp}});
+addEventListener('pointermove',e=>{if(!drag)return;const d=(e.clientX-drag.x)/scale;if(Math.abs(d)>8)moved=true;if(!moved)return;drag.vx=(e.clientX-drag.lx)/scale/Math.max(1,e.timeStamp-drag.lt);drag.lx=e.clientX;drag.lt=e.timeStamp;S.t=Math.max(0,Math.min(23.98,drag.t-d/W));draw(1)});
+const up=()=>{if(!drag)return;const v=drag.vx;drag=null;if(moved){to(S.t-Math.max(-2,Math.min(2,v*160/W)));setTimeout(()=>moved=false,0)}};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;if(e.key=='ArrowLeft')to(S.t-.5);if(e.key=='ArrowRight')to(S.t+.5);if(e.key=='m')A.mic();if(e.key=='Escape'){S.rest=S.cine=false;if(live()){S.view='video';draw()}else to(S.now)}});
+// o relógio anda a partir da hora de exemplo
+setInterval(()=>{const l=live(),b=hm(S.now);S.now=Math.min(23.98,S.now+1/3600);if(S.meet&&S.meet.e<S.now)S.meet.e=S.now;if(l)S.t=S.now;if(hm(S.now)!=b&&!drag)draw(!$('.play')?0:1);const m=$('#mt');if(m)m.textContent=mt()},1000);
+setInterval(()=>{const n=!$('.vu')?0:S.mic&&S.meet?5+Math.random()*17:$('.play')?12+Math.random()*6:0;$$('.vu i').forEach((x,i)=>x.classList.toggle('on',i<n))},120);
+const fit=()=>{scale=Math.min(innerWidth/1920,innerHeight/1080);$('#stage').style.transform=`translate(${(innerWidth-1920*scale)/2}px,${(innerHeight-1080*scale)/2}px) scale(${scale})`};
+addEventListener('resize',fit);fit();
+const boot=()=>{const h=location.hash.slice(1);S.view='video';S.meet=null;S.cine=S.rest=false;S.wait=h!="noite"&&h!="cinema";S.now=S.t={manha:8.17,noite:21.67,cinema:21.67,descanso:18.7,reuniao:14.62}[h]??14.3334;
+ if(h=='reuniao'){S.meet=M[1];S.view='reuniao'}if(h=='foco')S.view='tarefas';if(h=='simular')S.view='sim';if(VIEW[h]&&h!='tempo')S.view=h;S.cine=h=='cinema';S.rest=h=='descanso';if(h=='passado')S.t=10.9;if(h=='futuro')S.t=18;draw()};
+addEventListener('hashchange',boot);boot();
+}
+</script>
+</body>
+</html>

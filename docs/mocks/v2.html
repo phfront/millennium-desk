@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Millennium Desk 2.0</title>
+<!-- Protótipo da versão 2.0. O porquê de cada decisão está em docs/v2-plano.md. Dados de exemplo.
+     Teclas: 1 a 4 cenas · M voz · S todos os sons · R começa/termina reunião · D descanso -->
+<style>
+@font-face{font-family:Anton;src:url("../../src/renderer/assets/fonts/anton-latin.woff2")}
+:root{color-scheme:dark;--num:Bahnschrift,"DIN Alternate","Segoe UI Variable Display",sans-serif;--txt:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--ease:cubic-bezier(.3,.9,.25,1)}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%;overflow:hidden;background:#000}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+svg.i{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#stage{position:absolute;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;user-select:none;font:18px/1.3 var(--txt);color:var(--ink);background:var(--bg);transition:background .5s;
+ --ink:#f3f5f2;--mut:color-mix(in srgb,var(--ink) 64%,var(--bg));--line:color-mix(in srgb,var(--ink) 11%,var(--bg));--fill:color-mix(in srgb,var(--ink) 7%,var(--bg));--warn:#ffb648;--bad:#ff6b5e}
+#stage[data-s=dia]{--bg:#0e1511;--bar:#16432f;--ac:#5fd4a0}
+#stage[data-s=reuniao]{--bg:#190e15;--bar:#7a1f4c;--ac:#ff94bd}
+#stage[data-s=foco]{--bg:#0d131f;--bar:#1e4080;--ac:#8db8ff}
+#stage[data-s=cinema]{--bg:#000;--bar:#1b1b1d;--ac:#e4e4e4}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+h2{font:600 16px/1 var(--txt);color:var(--mut)}
+
+/* blocos: cada cena só muda o retângulo; o conteúdo se adapta por container */
+.b{position:absolute;overflow:hidden;container-type:size;background:var(--bg);box-shadow:inset -1px -1px var(--line);transition:left .55s var(--ease),top .55s var(--ease),width .55s var(--ease),height .55s var(--ease),opacity .3s,background .5s}
+.b.off{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.p{height:100%;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+
+/* régua */
+#bar{position:absolute;inset:auto 0 0;height:88px;background:var(--bar);display:flex;align-items:stretch;z-index:5;transition:transform .45s var(--ease),background .5s}
+#bar.hide{transform:translateY(100%)}
+#bar>*{display:flex;align-items:center}
+#clock{width:236px;padding-left:24px;gap:14px;flex:none}
+#clock b{font-size:50px;font-weight:600;line-height:1}
+#clock span{font-size:16px;line-height:1.2;opacity:.85}
+#scenes{gap:4px;padding:8px 0;flex:none}
+#scenes button{height:72px;padding:0 20px;display:flex;align-items:center;gap:11px;border-radius:14px;font-weight:600;font-size:19px;opacity:.8}
+#scenes button.on{background:#fff;color:#111;opacity:1}
+#scenes button:active,.big:active{transform:scale(.97)}
+#pulse{flex:1;justify-content:flex-end;gap:18px;padding:8px 20px;font-size:19px;text-align:right}
+#pulse button{height:64px;padding:0 24px;border-radius:14px;background:rgba(0,0,0,.28);font-weight:600;white-space:nowrap}
+#pulse.hot button{background:var(--warn);color:#231500}
+#pulse small{display:block;font-size:15px;opacity:.8}
+#mic{width:196px;flex:none;justify-content:center;gap:12px;font-weight:650;font-size:20px;background:rgba(0,0,0,.2)}
+#mic.mute{background:#e23b30;color:#fff}
+.sq{width:88px;justify-content:center;flex:none}
+.sq.on{background:rgba(0,0,0,.3)}
+
+/* vídeo */
+#video{background:#000;box-shadow:none}
+#video svg.art{width:100%;height:100%;display:block}
+#paused{position:absolute;inset:0;background:rgba(10,4,8,.55);display:none;place-content:center;justify-items:center;gap:8px;font-weight:600}
+.paused #paused{display:grid}
+#apps .p{flex-direction:row;padding:0;gap:0}
+#apps button{flex:1;display:grid;place-content:center;justify-items:center;gap:8px;font-size:15px;color:var(--mut)}
+#apps button+button{border-left:1px solid var(--line)}
+#apps button.on{background:var(--fill);color:var(--ink);box-shadow:inset 0 -4px var(--ac)}
+
+/* sons */
+#sons .w{display:flex;height:100%}
+#grid{flex:1;display:grid;grid-template-columns:repeat(8,1fr);grid-auto-rows:1fr;gap:1px;background:var(--line);overflow:hidden}
+#sons.few #grid button:nth-child(n+9){display:none}
+#sons.all #grid{grid-template-columns:repeat(12,1fr)}
+#grid button{position:relative;overflow:hidden;padding:12px;display:flex;align-items:flex-end;font:400 27px/1.02 Anton,Impact,sans-serif;text-transform:uppercase;color:var(--c);background:color-mix(in srgb,var(--c) 11%,var(--bg))}
+#grid button span{position:relative}
+#sons.all #grid button{font-size:21px;padding:9px}
+#grid button::before{content:"";position:absolute;inset:0;background:var(--c);transform:scaleX(0);transform-origin:0 0}
+#grid button.play{color:#111}
+#grid button.play::before{animation:fill var(--d) linear forwards}
+@keyframes fill{from{transform:scaleX(.03)}to{transform:none}}
+#sside{width:104px;flex:none;display:flex;flex-direction:column}
+#sside button{flex:1;display:grid;place-content:center;justify-items:center;gap:6px;font-size:15px;font-weight:600}
+#stop{color:var(--mut)}#stop.on{background:var(--bad);color:#200}
+[data-s=reuniao] #more{display:none}
+
+/* claude */
+.two{display:grid;gap:18px;flex:1;align-content:space-between}
+.sess{display:grid;gap:2px;margin-top:8px}
+.sess div{display:grid;grid-template-columns:14px 1fr auto;gap:12px;align-items:center;min-height:42px}
+.sess i{width:12px;height:12px;border-radius:50%;border:2px solid var(--mut)}
+.sess .run i{background:var(--ac);border-color:var(--ac)}
+.sess .wait i{background:var(--warn);border-color:var(--warn);border-radius:3px}
+.sess .wait em{color:var(--warn);font-weight:600}
+.sess em{font-style:normal;font-size:16px;color:var(--mut)}
+.sess p{display:none}
+.m{display:grid;grid-template-columns:86px 1fr 52px;gap:12px;align-items:center;min-height:31px;font-size:16px}
+.m u{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.m u::before{content:"";display:block;height:100%;width:calc(var(--v)*1%);background:var(--k,var(--ac));border-radius:4px;transition:width .8s}
+.m b{font:600 20px/1 var(--num);text-align:right}
+.lim{margin-top:8px}
+@container (min-width:800px){.two{grid-template-columns:1.25fr 1fr;gap:48px;align-content:start}}
+@container (min-height:500px){.sess div{min-height:132px;font-size:25px;border-bottom:1px solid var(--line)}.sess em{font-size:18px}.sess p{display:block;font-size:17px;color:var(--mut)}.m{min-height:99px;font-size:19px}.m b{font-size:26px}.m u{height:12px;border-radius:6px}}
+
+/* clima, sistema, cotações */
+#clima{background:linear-gradient(170deg,#2c6da8,#78a9c9);color:#fff;box-shadow:none}
+#clima .p{justify-content:space-between;padding:18px 24px}
+#clima .t{display:flex;justify-content:space-between;align-items:flex-start}
+#clima .t b{font-size:84px;line-height:.85;font-weight:300}
+#clima .h{display:flex;justify-content:space-between;text-align:center;font-size:15px}
+#clima .h b{display:block;font-size:22px;font-weight:600}
+#clima .l{font-size:16px}
+@container (max-height:180px){#clima .h{display:none}}
+#sys .p{gap:4px;justify-content:center}#sys .m{min-height:36px}
+#cot .p{justify-content:center;gap:6px}
+#cot div div{display:grid;grid-template-columns:64px 1fr auto;align-items:baseline;gap:10px}
+#cot b{font-size:32px;font-weight:600}#cot em{font-style:normal;color:var(--mut)}
+
+/* voz */
+#voz .p{padding:28px 32px;gap:24px}
+#voz .timer{font-size:112px;line-height:.9;font-weight:600}
+.big{flex:1;border-radius:28px;background:#fff;color:#4a1030;display:grid;place-content:center;justify-items:center;gap:12px;font-size:40px;font-weight:700}
+.big svg{width:104px;height:104px}.big small{font-size:18px;font-weight:500}
+.mute .big{background:#e23b30;color:#fff}
+.vu{display:flex;gap:4px;height:36px;margin-top:12px}
+.vu i{flex:1;border-radius:3px;background:var(--line)}.vu i.on{background:var(--ac)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill);border-radius:16px;padding:5px;margin-top:12px}
+.seg button{height:62px;border-radius:12px;text-align:center;font-weight:600;color:var(--mut)}
+.seg button.on{background:var(--bar);color:#fff}
+
+/* foco */
+#task .p{padding:36px 44px;gap:0}
+#task .ref{font-size:20px;color:var(--ac);font-weight:600;margin:14px 0 10px}
+#task .now{font-size:50px;line-height:1.1;font-weight:650;letter-spacing:-.015em;text-wrap:balance;min-height:165px}
+#task .row{display:flex;gap:14px;align-items:center;margin:22px 0 36px}
+#task .row b{font-size:76px;line-height:1;font-weight:600;flex:1}
+#task .row button{height:80px;padding:0 28px;border-radius:18px;background:var(--fill);font-weight:650;font-size:20px;display:flex;gap:10px;align-items:center}
+#task .row #done{background:#fff;color:#0d131f}
+#queue{margin-top:12px}
+#queue button{display:grid;grid-template-columns:96px 1fr;align-items:center;width:100%;height:82px;border-top:1px solid var(--line);font-size:21px}
+#queue span{color:var(--ac);font-size:18px;font-weight:600}
+#queue p{padding-top:20px;color:var(--mut)}
+
+/* menu, aba do cinema, descanso */
+#sheet{position:absolute;left:0;bottom:88px;width:420px;height:992px;background:#f3f5f2;color:#161a17;z-index:4;padding:32px 28px;display:flex;flex-direction:column;gap:12px;transform:translateX(-101%);visibility:hidden;transition:transform .35s var(--ease),visibility 0s .35s}
+#sheet.on{transform:none;visibility:visible;transition:transform .35s var(--ease)}
+#sheet h3{font-size:22px;margin-top:10px}
+#sheet p{font-size:16px;color:#4c554f}
+#sheet button{min-height:68px;border-radius:14px;padding:0 20px;background:#dfe4df;font-weight:600}
+#sheet input{width:100%;height:56px;accent-color:#16432f}
+#tab{position:absolute;z-index:3;bottom:0;left:50%;width:200px;margin-left:-100px;height:48px;background:rgba(0,0,0,.62);border-radius:16px 16px 0 0;display:none;place-items:center}
+[data-s=cinema] #tab{display:grid}
+#rest{position:absolute;inset:0;z-index:9;opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s;width:100%;color:#fff;display:block}
+#rest.on{opacity:1;visibility:visible;transition:opacity .9s}
+#rest>svg{position:absolute;inset:0;width:100%;height:100%}
+#rest .c{position:absolute;left:96px;top:70px}
+#rest .c b{display:block;font-size:400px;line-height:.86;font-weight:600;letter-spacing:-.02em}
+#rest .c span{font-size:44px;display:block;margin-top:14px}
+#rest .r{position:absolute;right:96px;top:104px;text-align:right;font-size:28px}
+#rest .r b{display:block;font-size:150px;line-height:.9;font-weight:300}
+#rest .f{position:absolute;left:96px;right:96px;bottom:64px;display:flex;justify-content:space-between;font-size:26px}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div id="stage" data-s="dia">
+  <section class="b" id="video"><svg class="art" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Vídeo de exemplo: lago entre montanhas ao entardecer"></svg><div id="paused"><svg class="i"><use href="#pause"/></svg>Pausado na reunião</div></section>
+  <section class="b" id="apps"><div class="p"></div></section>
+  <section class="b" id="clima"><div class="p"><div class="t"><div><strong>Florianópolis</strong><br>Parcialmente nublado<br><span class="l">máx. 39° · mín. 25°</span></div><b class="num">33°</b></div><div class="h num"></div><div class="l">Londres <span class="num" id="lon"></span> · 12°, nublado</div></div></section>
+  <section class="b" id="claude"><div class="p"><div class="two"><div><h2>Claude</h2><div class="sess"></div></div><div><h2>Limites da semana</h2><div class="lim"></div></div></div></div></section>
+  <section class="b" id="sys"><div class="p"></div></section>
+  <section class="b" id="cot"><div class="p"><div><em>USD</em><b class="num">R$ 5,65</b><em class="num">−0,20%</em></div><div><em>GBP</em><b class="num">R$ 7,20</b><em class="num">−0,57%</em></div></div></section>
+  <section class="b" id="sons"><div class="w"><div id="grid"></div><div id="sside"><button id="more"></button><button id="stop"><svg class="i"><use href="#sq"/></svg>Parar</button></div></div></section>
+  <section class="b" id="voz"><div class="p"><div><h2 id="call"></h2><div class="timer num" id="timer" style="margin-top:16px">00:00</div></div><button class="big" data-mic></button><div><h2>O que a reunião ouve</h2><div class="vu"></div><div class="seg" data-seg><button class="on">Voz + Sons</button><button>Só a voz</button></div></div><div><h2>Ouvir em</h2><div class="seg" data-seg><button class="on">Fone</button><button>Caixa</button></div></div></div></section>
+  <section class="b" id="task"><div class="p"><h2>Agora</h2><div class="ref num"></div><div class="now"></div><div class="row"><b class="num" id="ft">00:00</b><button id="pp"></button><button id="done"><svg class="i"><use href="#check"/></svg>Concluir</button></div><h2>Pronto para fazer, na ordem do trabaia</h2><div id="queue"></div></div></section>
+
+  <button id="tab" aria-label="Sair do Cinema"><svg class="i"><use href="#up"/></svg></button>
+  <aside id="sheet"><h3>Volume</h3><input id="vol" type="range" value="42" aria-label="Volume da saída"><h3>Simular</h3><p>Só no protótipo, para ver o painel reagir sozinho.</p><button data-sim="meet"></button><button data-sim="wait">Claude terminou e espera você</button><button data-sim="cpu">CPU no talo</button><button data-sim="rest">10 min sem ninguém tocar</button></aside>
+  <nav id="bar"><div id="clock"><b class="num"></b><span></span></div><div id="scenes"></div><div id="pulse" aria-live="polite"></div><button id="mic" data-mic></button><button class="sq" id="moon" aria-label="Descanso"><svg class="i"><use href="#moonI"/></svg></button><button class="sq" id="menu" aria-label="Menu"><svg class="i"><use href="#bars"/></svg></button></nav>
+  <button id="rest" aria-label="Voltar ao painel"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"></svg><div class="c"><b class="num"></b><span></span></div><div class="r"><b class="num">33°</b>Florianópolis</div><div class="f"><span id="restMsg"></span><span>Toque para voltar</span></div></button>
+</div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+<symbol id="call2" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H6a2 2 0 0 1-2-2zM20 14h-3v6h1a2 2 0 0 0 2-2z"/></symbol>
+<symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></symbol>
+<symbol id="micI" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+<symbol id="micO" viewBox="0 0 24 24"><path d="M9 9v2a3 3 0 0 0 5 2.2M15 10V5a3 3 0 0 0-5.8-1M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v4M3 3l18 18"/></symbol>
+<symbol id="moonI" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></symbol>
+<symbol id="bars" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="sq" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 6 6L20 6"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
+<symbol id="music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4 4h16v11l-4 4h-4l-3 3v-3H4zM10 8v4M15 8v4"/></symbol>
+</defs></svg>
+<script>
+{
+const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)];
+const ic=n=>`<svg class="i"><use href="#${n}"/></svg>`,two=n=>String(n).padStart(2,'0'),mmss=s=>two(s/60|0)+':'+two(s%60);
+const stage=$('#stage');
+// ── cenas: [x, y, largura, altura] de cada bloco; o que não está na lista some
+const SC={
+ dia:{n:'Dia a dia',i:'sun',r:{clima:[0,0,420,236],claude:[0,236,420,408],sys:[0,644,420,200],cot:[0,844,420,148],video:[420,0,1500,844],sons:[420,844,1200,148],apps:[1620,844,300,148]}},
+ reuniao:{n:'Reunião',i:'call2',r:{voz:[0,0,560,992],sons:[560,0,1360,752],claude:[560,752,933,240],video:[1493,752,427,240]}},
+ foco:{n:'Foco',i:'target',r:{task:[0,0,760,992],claude:[760,0,1160,520],video:[760,520,839,472],sys:[1599,520,321,236],clima:[1599,756,321,236]}},
+ cinema:{n:'Cinema',i:'film',r:{video:[0,0,1920,1080]}}};
+const S={s:'dia',mic:true,all:false,sheet:false,rest:false,meet:false,ended:false,t:0,ft:1122,run:true,wait:1,cpu:false,last:'dia'};
+const SESS=[['wait','app-agenda','esperando você','Pergunta: manter a rota antiga por mais uma versão?'],['run','site-vendas','há 4 min','Rodando os testes do checkout'],['idle','millennium-desk','parada','Terminou: GPU mostra a placa dedicada']];
+const LIM=[['Conta A',23],['Conta B',6],['Conta C',3],['Conta D',61]];
+let tasks=[['CRG-12','Corrigir o aviso duplicado quando a entrega muda de horário'],['CLQ-28','Tela de horários: mostrar encaixes do dia'],['FML-3','Convite por link com prazo de validade'],['CRG-15','Relatório mensal em PDF'],['CLQ-31','Revisar os textos do primeiro acesso']];
+const SN='Du bist gut|Sem aura|Faaah|Boom|Makita|Nemesis|Peteco|Wow|Kozak|Guitarra humana|Olha o frango|Farmar aura|Bolinha de golfe|Ronaldo|Parabéns|Dexter|Veneno completo|Créditos|Notificação|Kaiba|Dom dom|Palmas|Grilo|Suspense|Rufar|Trombone triste|Vitória|Errou|Buzina|Sino|Trovão|Risada|Uau|Corneta|Plim|Game over|Fase nova|Moeda|Silêncio|Alarme|Violino|Aplausos|Vaia|Drama|Gol|Apito|Tcharam|Fim'.split('|');
+const SC2=['#ff8a78','#5cc8e8','#a5a2ff','#ffc05c','#7ddb8f','#f28fd0'];
+
+// ── conteúdo fixo
+const art=(sky,sun,hills)=>`<defs><linearGradient id="g${sun[3]}" x2="0" y2="1"><stop stop-color="${sky[0]}"/><stop offset=".7" stop-color="${sky[1]}"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g${sun[3]})"/><circle cx="${sun[0]}" cy="${sun[1]}" r="${sun[2]}" fill="${sky[2]}"/>
+<path fill="${hills[0]}" d="M0 560C120 500 190 430 300 400c60 40 110 30 190 90 90-90 170-190 270-240 70 70 120 90 200 190 90-60 150-70 230-130 110 70 230 160 410 190v400H0z"/>
+<path fill="${hills[1]}" d="M0 640c160-60 260-90 420-60 170 30 260 90 430 40 200-60 330-110 750 10v270H0z"/>
+<path fill="${hills[2]}" d="M0 720c260-50 520 10 800-5s520-50 800 0v185H0z"/>
+<path fill="${hills[3]}" d="M0 900V690c40-10 60 30 110 40 60 10 80 60 160 70 110 20 210 60 330 100zM1600 900V640c-50 0-70 60-130 80-60 30-100 70-190 100-80 30-180 50-230 80z"/>`;
+$('.art').innerHTML=art(['#27507a','#f0a27a','#ffe2b0'],[1080,300,64,'a'],['#8a6a86','#5b4c74','#e09a86','#241f3a']);
+$('#rest>svg').innerHTML=art(['#0f2a4a','#3f6f94','#f4ead0'],[1290,440,48,'b'],['#2b5478','#1d3f5f','#142f4a','#0a1c30']);
+$('#clima .h').innerHTML=[['17h',32],['18h',31],['19h',29],['20h',28],['21h',27],['22h',26]].map(h=>`<span>${h[0]}<b>${h[1]}°</b></span>`).join('');
+$('#scenes').innerHTML=Object.entries(SC).map(([k,v])=>`<button data-go="${k}">${ic(v.i)}${v.n}</button>`).join('');
+$('#apps .p').innerHTML=[['play','YouTube'],['music','Spotify'],['chat','Twitch']].map((a,i)=>`<button class="${i?'':'on'}">${ic(a[0])}${a[1]}</button>`).join('');
+$('#grid').innerHTML=SN.map((n,i)=>`<button style="--c:${SC2[(i*5+(i/8|0))%6]};--d:${1.4+i%5*.6}s"><span>${n}</span></button>`).join('');
+$('.vu').innerHTML='<i></i>'.repeat(32);
+const meters=a=>a.map(([n,v,k])=>`<div class="m"${k?` style="--k:${k}"`:''}><span>${n}</span><u style="--v:${v}"></u><b>${v}%</b></div>`).join('');
+$('.lim').innerHTML=meters(LIM);
+let sys=[32,57,22,6];
+const drawSys=()=>{const v=S.cpu?[97,...sys.slice(1)]:sys;$('#sys .p').innerHTML=meters(['CPU','RAM','GPU','Disco'].map((n,i)=>[n,Math.round(v[i]),v[i]>90?'var(--bad)':'']))};
+
+// ── o Pulso mostra uma coisa por vez, a mais importante
+const pulse=()=>{
+ if(S.meet&&S.s!='reuniao')return['O Teams abriu o microfone','Parece que a reunião começou','Entrar em Reunião',()=>go('reuniao'),1];
+ if(S.ended&&S.s=='reuniao')return['A reunião acabou',`Durou ${mmss(S.t)}`,'Voltar',()=>go(S.last),1];
+ if(S.s=='reuniao')return S.wait?['Não perturbe ligado',S.wait+(S.wait>1?' avisos guardados':' aviso guardado')+' para depois']:['Não perturbe ligado',''];
+ if(S.cpu)return['CPU em 97% há 2 minutos','node.exe usa quase tudo','Entendi',()=>{S.cpu=false;draw()},1];
+ if(S.wait&&S.s!='foco')return[S.wait>1?S.wait+' sessões do Claude esperam você':'O Claude espera você','app-agenda','Responder',()=>go('foco'),1];
+ if(S.wait)return['O Claude espera você','A pergunta está ali em cima'];
+ return['Tudo em dia',''];
+};
+const draw=()=>{
+ stage.dataset.s=S.s;
+ const R={...SC[S.s].r};
+ if(S.s=='dia'&&S.all){R.video=[715,0,910,512];R.sons=[420,512,1500,480];delete R.apps}
+ if(S.s=='cinema'&&S.meet)R.video=[0,0,1920,992];
+ for(const b of $$('.b')){const r=R[b.id];b.classList.toggle('off',!r);if(r)['left','top','width','height'].forEach((k,i)=>b.style[k]=r[i]+'px')}
+ $('#sons').classList.toggle('few',S.s=='dia'&&!S.all);$('#sons').classList.toggle('all',S.s=='dia'&&S.all);
+ $('#more').innerHTML=S.all?ic('down')+'Fechar':ic('up')+'Todos';
+ $('#video').classList.toggle('paused',S.s=='reuniao');
+ $('#bar').classList.toggle('hide',S.s=='cinema'&&!S.meet&&!S.sheet);
+ $$('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go==S.s));
+ const mic=$('#mic');mic.classList.toggle('mute',!S.mic);mic.innerHTML=ic(S.mic?'micI':'micO')+(S.mic?'Voz aberta':'Voz muda');
+ $('#voz').classList.toggle('mute',!S.mic);
+ $('.big').innerHTML=ic(S.mic?'micI':'micO')+(S.mic?'Estão te ouvindo':'Ninguém te ouve')+`<small>Toque para ${S.mic?'mutar':'abrir a voz'}</small>`;
+ $('#call').textContent=S.ended?'Reunião encerrada':S.meet?'Em reunião no Teams':'Reunião aberta à mão';
+ const[a,b,btn,fn,hot]=pulse(),P=$('#pulse');P.className=hot?'hot':'';P.innerHTML=`<div>${a}${b?`<small>${b}</small>`:''}</div>${btn?`<button>${btn}</button>`:''}`;if(btn)$('button',P).onclick=fn;
+ $('.sess').innerHTML=SESS.map((s,i)=>{const w=i<S.wait;const c=w?'wait':s[0]=='wait'?'run':s[0];return`<div class="${c}"><i></i><span>${s[1]}<p>${i==1&&w?'Terminou: os testes passaram. Posso abrir o PR?':s[3]}</p></span><em>${w?'esperando você':s[2]}</em></div>`}).join('');
+ const t=tasks[0];$('.ref').textContent=t?t[0]:'';$('.now').textContent=t?t[1]:'Fila vazia. Nada autorizado no trabaia.';
+ $('#pp').innerHTML=S.run?ic('pause')+'Pausar':ic('play')+'Retomar';
+ $('#queue').innerHTML=tasks.slice(1).map((q,i)=>`<button data-q="${i+1}"><span class="num">${q[0]}</span>${q[1]}</button>`).join('')||'<p>Nada mais na fila.</p>';
+ $('#sheet').classList.toggle('on',S.sheet);$('#menu').classList.toggle('on',S.sheet);
+ $('[data-sim=meet]').textContent=S.meet?'A reunião terminou':'Começou uma reunião';
+ $('#rest').classList.toggle('on',S.rest);$('#restMsg').textContent=S.wait?'O Claude espera você em app-agenda':'Tudo em dia';
+ drawSys();
+};
+const go=s=>{if(s==S.s&&!S.all&&!S.sheet)return;if(s=='reuniao'&&S.s!='reuniao'){S.last=S.s=='cinema'?'dia':S.s;S.t=0;S.ended=false}if(s!='reuniao')S.ended=false;S.s=s;S.all=S.sheet=false;draw()};
+const meet=()=>{S.meet=!S.meet;S.ended=!S.meet&&S.s=='reuniao';S.sheet=S.rest=false;draw()};
+const stopSync=()=>$('#stop').classList.toggle('on',!!$('#grid .play'));
+stage.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||!b.isConnected)return;
+ if(b.dataset.go)go(b.dataset.go);
+ else if('mic'in b.dataset){S.mic=!S.mic;draw()}
+ else if(b.id=='more'){S.all=!S.all;draw()}
+ else if(b.id=='stop'){$$('#grid .play').forEach(x=>x.classList.remove('play'));stopSync()}
+ else if(b.parentElement.id=='grid'){b.classList.toggle('play');stopSync()}
+ else if(b.parentElement.dataset.seg!=null||b.closest('#apps'))$$('button',b.parentElement).forEach(x=>x.classList.toggle('on',x==b));
+ else if(b.id=='menu'){S.sheet=!S.sheet;draw()}
+ else if(b.id=='moon'){S.rest=true;draw()}
+ else if(b.id=='rest'){S.rest=false;draw()}
+ else if(b.id=='tab')go('dia');
+ else if(b.id=='pp'){S.run=!S.run;draw()}
+ else if(b.id=='done'){tasks.shift();S.ft=0;draw()}
+ else if(b.dataset.q){tasks.unshift(...tasks.splice(+b.dataset.q,1));S.ft=0;draw()}
+ else if(b.dataset.sim=='meet')meet();
+ else if(b.dataset.sim){S.sheet=false;if(b.dataset.sim=='wait')S.wait=Math.min(2,S.wait+1);if(b.dataset.sim=='cpu')S.cpu=true;if(b.dataset.sim=='rest')S.rest=true;draw()}
+});
+$('#grid').addEventListener('animationend',e=>{e.target.classList.remove('play');stopSync()});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase(),s=Object.keys(SC)[k-1];if(s)go(s);if(k=='m'){S.mic=!S.mic;draw()}if(k=='s'&&S.s=='dia'){S.all=!S.all;draw()}if(k=='r')meet();if(k=='d'){S.rest=!S.rest;draw()}if(k=='escape'){S.sheet=S.rest=S.all=false;if(S.s=='cinema')S.s='dia';draw()}});
+const tick=()=>{const d=new Date(),h=two(d.getHours())+':'+two(d.getMinutes()),f=o=>d.toLocaleDateString('pt-BR',o);
+ $('#clock b').textContent=$('#rest .c b').textContent=h;
+ $('#clock span').innerHTML=f({weekday:'long'}).replace('-feira','')+'<br>'+f({day:'numeric',month:'short'}).replace('.','');
+ $('#rest .c span').textContent=f({weekday:'long',day:'numeric',month:'long'});
+ $('#lon').textContent=d.toLocaleTimeString('pt-BR',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'});
+ if(S.s=='reuniao'&&!S.ended)S.t++;if(S.s=='foco'&&S.run&&tasks.length)S.ft++;
+ $('#timer').textContent=mmss(S.t);$('#ft').textContent=mmss(S.ft)};
+const fit=()=>{const k=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=`translate(${(innerWidth-1920*k)/2}px,${(innerHeight-1080*k)/2}px) scale(${k})`};
+setInterval(tick,1000);
+setInterval(()=>{sys=sys.map((v,i)=>Math.max(3,Math.min(85,v+(Math.random()-.5)*(i==1?1:9))));drawSys()},2000);
+setInterval(()=>{if(S.s!='reuniao')return;const n=S.mic?6+Math.random()*20:$('#grid .play')?14+Math.random()*8:0;$$('.vu i').forEach((x,i)=>x.classList.toggle('on',i<n))},120);
+addEventListener('resize',fit);
+// link direto: #reuniao, #foco, #cinema, #sons, #descanso, #chamada, #menu
+const H=location.hash.slice(1);if(SC[H])S.s=H;if(H=='sons')S.all=true;if(H=='descanso')S.rest=true;if(H=='chamada')S.meet=true;if(H=='menu')S.sheet=true;
+fit();draw();tick();
+}
+</script>
+</body>
+</html>

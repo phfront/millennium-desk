@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Opções da 2.0</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{display:grid;grid-template-rows:72px 1fr;background:#000;color:#161616;font:17px/1.3 "Segoe UI Variable Text","Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:6px;padding:0 14px;background:#fff}
+button,a{height:56px;padding:0 18px;border:0;border-radius:12px;background:none;font:inherit;font-weight:600;color:inherit;cursor:pointer;white-space:nowrap;display:flex;align-items:center;text-decoration:none}
+button.on{background:#161616;color:#fff}
+button:focus-visible,a:focus-visible{outline:3px solid #1e4080;outline-offset:-3px}
+p{flex:1;min-width:0;padding:0 14px;font-size:16px;color:#444}
+a{background:#e8e8e8}
+iframe{width:100%;height:100%;border:0;display:block}
+</style>
+</head>
+<body>
+<header><nav style="display:flex;gap:4px"></nav><p></p><a target="_blank">Abrir sozinha</a></header>
+<iframe title="Protótipo da opção escolhida"></iframe>
+<script>
+{
+const O=[['g','Cenas 3','v2-visual.html','Mesma Cenas e mesma barra, com três visuais: Ambiente, Grafite e Claro.'],
+['f','Cenas 2','v2-cenas.html','A escolhida: barra embaixo, à esquerda ou à direita, com os itens que você quiser.'],
+['a','Cenas','v2.html','Um toque troca a tela, o áudio e o Não perturbe. Equilibrada; visual mais contido.'],
+['b','Mesa','v2-b-mesa.html','Volume de cada fonte na mão. A mais densa, com o vídeo menor.'],
+['c','Linha do dia','v2-c-dia.html','O dia inteiro numa faixa que se arrasta. Depende de ligar uma agenda.'],
+['d','Mural','v2-d-mural.html','O que você toca cresce. Legível de longe; muita cor o dia todo.'],
+['e','Palco','v2-e-palco.html','Uma coisa por vez, enorme. A mais bonita; mostra menos ao mesmo tempo.']];
+const q=s=>document.querySelector(s),nav=q('nav');
+nav.innerHTML=O.map(o=>`<button id="${o[0]}">${'fg'.includes(o[0])?'':o[0].toUpperCase()+'. '}${o[1]}</button>`).join('');
+const show=k=>{const o=O.find(x=>x[0]==k)||O[0];q('iframe').src=o[2];q('p').textContent=o[3];q('header a').href=o[2];for(const b of nav.children)b.classList.toggle('on',b.id==o[0]);history.replaceState(null,'','#'+o[0])};
+nav.onclick=e=>{const b=e.target.closest('button');if(b)show(b.id)};
+show(location.hash.slice(1));
+}
+</script>
+</body>
+</html>
