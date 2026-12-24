@@ -56,11 +56,13 @@ public static class Sonic {
       "setDnd" => s with { Dnd = c.On }, "setDucking" => s with { Ducking = c.On }, _ => throw new Refused("comando desconhecido: " + c.Op) };
   }
   static Dev Mic(Set d) => d.Mic ?? throw new Refused("nenhum microfone encontrado");
+  /// <summary>O microfone também entra no cabo, em qualquer rota: quem escolheu "Reunião" no programa ouve a voz em toda cena. Na rota direta quem cala os dois caminhos é o mudo do microfone.</summary>
+  public static IEnumerable<Cmd> Feed(Set d, Dev m) { if (d.CableIn != null && d.CableOut != null && !(m.Listen && m.ListenTarget == d.CableOut.Id)) yield return new("setListen", m.Id, On: true, Target: d.CableOut.Id); }
   /// <summary>Cabo: só o Escutar muda, os Sons continuam indo. Direto: o próprio microfone.</summary>
   public static IEnumerable<Cmd> Mute(Set d, bool muted) {
     var m = Mic(d); var cable = d.Route == "cable";
     if (muted) { if (cable) { if (m.Listen) yield return new("setListen", m.Id, On: false); } else if (!m.Muted) yield return new("setMute", m.Id, On: true); yield break; }
-    if (m.Volume < .005) yield return new("setVolume", m.Id, .8); if (m.Muted) yield return new("setMute", m.Id, On: false); if (cable && !d.Feeding) yield return new("setListen", m.Id, On: true, Target: d.CableOut!.Id);
+    if (m.Volume < .005) yield return new("setVolume", m.Id, .8); if (m.Muted) yield return new("setMute", m.Id, On: false); foreach (var c in Feed(d, m)) yield return c;
   }
   /// <summary>Troca a rota mantendo o mudo: a trava nova entra antes de a antiga sair.</summary>
   public static IEnumerable<Cmd> Route(Set d, string route) {
@@ -69,14 +71,14 @@ public static class Sonic {
       if (d.CableIn == null || d.CableOut == null) throw new Refused("o cabo virtual (VB-Cable) não apareceu"); if (d.Route == "cable") yield break;
       if (muted && m.Listen) yield return new("setListen", m.Id, On: false); yield return new("setDefault", d.CableIn.Id); if (!muted && !d.Feeding) yield return new("setListen", m.Id, On: true, Target: d.CableOut.Id);
     } else {
-      if (muted && !m.Muted) yield return new("setMute", m.Id, On: true); if (d.In?.Id != m.Id) yield return new("setDefault", m.Id); if (m.Listen) yield return new("setListen", m.Id, On: false);
+      if (muted && !m.Muted) yield return new("setMute", m.Id, On: true); if (d.In?.Id != m.Id) yield return new("setDefault", m.Id); if (d.CableIn != null) { foreach (var c in Feed(d, m)) yield return c; } else if (m.Listen) yield return new("setListen", m.Id, On: false);
     }
   }
   /// <summary>Outro microfone físico no lugar do atual, com o mesmo mudo.</summary>
   public static IEnumerable<Cmd> Swap(Set d, Dev to) {
     var from = Mic(d); if (from.Id == to.Id) yield break; var muted = d.Muted;
     if (d.Route == "cable") { if (muted) { if (to.Listen) yield return new("setListen", to.Id, On: false); } else { if (to.Muted) yield return new("setMute", to.Id, On: false); yield return new("setListen", to.Id, On: true, Target: d.CableOut!.Id); } if (from.Listen) yield return new("setListen", from.Id, On: false); }
-    else { if (muted != to.Muted) yield return new("setMute", to.Id, On: muted); yield return new("setDefault", to.Id); if (from.Listen) yield return new("setListen", from.Id, On: false); }
+    else { if (muted != to.Muted) yield return new("setMute", to.Id, On: muted); yield return new("setDefault", to.Id); foreach (var c in Feed(d, to)) yield return c; if (from.Listen) yield return new("setListen", from.Id, On: false); }
   }
   static bool Near(double a, double b) => Math.Abs(a - b) < .005;
   /// <summary>O som de uma cena, passo a passo. run executa e atualiza o estado; cada passo que falha vira uma frase e os outros seguem.</summary>

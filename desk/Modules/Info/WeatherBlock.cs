@@ -13,12 +13,15 @@ sealed class WeatherBlock : Block {
   }
   public override void Resize(double width, double height) { w = width; h = height; _ = View; if (on) { Timers(); Paint(); } }
   public override void Shown(bool visible) { on = visible; _ = View; Timers(); if (on) Paint(); }
+  double Room => h - (w <= 370 ? 30 : 34); /// <summary>Só cabe uma cidade: elas se revezam no bloco inteiro.</summary>
+  bool Lone => Room < 96; /// <summary>Sem lugar para horas e dias: o toque troca de cidade.</summary>
+  bool Low => Room < 150;
   bool Compact => h < 330; bool Wide => w >= 820 && h >= 300;
   List<List<City>> Slots(WeatherPrefs p) { var l = Carousel.Slots(p.Locations, c => c.Group); if (l.FirstOrDefault(s => s.Any(c => c.Id == p.Location!.Id)) is { } a) { l.Remove(a); var i = a.FindIndex(c => c.Id == p.Location!.Id); l.Insert(0, a.Skip(i).Concat(a.Take(i)).ToList()); } return l; }
-  void Timers() { clock?.Stop(); clock = null; var p = WeatherPrefs.Now; if (on) { var min = DateTime.Now.Minute; clock = Hub.Every(1, () => { if (face != 0 && DateTime.UtcNow > faceAt.AddSeconds(20)) { face = 0; Paint(true); } else if (DateTime.Now.Minute != min) { min = DateTime.Now.Minute; Paint(); } }); } var s = Slots(p); Parts.Restart(ref spin, on && (s.Count > 2 || s.Any(x => x.Count > 1)), p.CarouselSeconds, () => { turn++; Paint(true); }); }
+  void Timers() { clock?.Stop(); clock = null; var p = WeatherPrefs.Now; if (on) { var min = DateTime.Now.Minute; clock = Hub.Every(1, () => { if (face != 0 && DateTime.UtcNow > faceAt.AddSeconds(20)) { face = 0; Paint(true); } else if (DateTime.Now.Minute != min) { min = DateTime.Now.Minute; Paint(); } }); } var s = Slots(p); Parts.Restart(ref spin, on && (s.Count > (Lone ? 1 : 2) || s.Any(x => x.Count > 1)), p.CarouselSeconds, () => { turn++; Paint(true); }); }
   void Tapped() {
     var p = WeatherPrefs.Now; if (p.Location == null) { App.Main.OpenSettings("weather"); return; } if (Weather.Error != null) Weather.Retry();
-    if (Compact) { face = (face + 1) % 3; faceAt = DateTime.UtcNow; Paint(true); } else { var s = Slots(p); if (s.Count > 1 || s[0].Count > 1) { turn++; Timers(); Paint(true); } }
+    if (Compact && !Low) { face = (face + 1) % 3; faceAt = DateTime.UtcNow; Paint(true); } else { var s = Slots(p); if (s.Count > 1 || s[0].Count > 1) { turn++; Timers(); Paint(true); } }
   }
   static string T(double v) => $"{Math.Round(v, MidpointRounding.AwayFromZero) + 0:0}°"; static TextBlock Say(string s, double size = 16, int weight = 400) => Kit.Text(s, size, White, weight);
   static string Clock(City c) { var t = c.Clock(); return t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("ddd, HH:mm", Br).Replace(".", ""); }
@@ -26,7 +29,7 @@ sealed class WeatherBlock : Block {
 
   void Paint(bool fade = false) {
     var p = WeatherPrefs.Now; if (p.Location == null) { Sky(null); body.Child = Kit.Pile(8, Say("Escolha sua cidade", 24, 600), Say("Toque para abrir os Ajustes", 17)).At(HorizontalAlignment.Center); AutomationProperties.SetName(root, "Escolher cidade do clima"); return; }
-    var slots = Slots(p); var main = slots[0][turn % slots[0].Count]; var others = slots.Skip(1).ToList(); var f = Weather.Get(main, p.Unit); Sky(f); AutomationProperties.SetName(root, "Clima em " + main.Title);
+    var slots = Slots(p); var all = slots.SelectMany(s => s).ToList(); var main = Lone ? all[turn % all.Count] : slots[0][turn % slots[0].Count]; var others = slots.Skip(1).ToList(); var f = Weather.Get(main, p.Unit); Sky(f); AutomationProperties.SetName(root, "Clima em " + main.Title);
     var pad = w <= 370 ? new Thickness(20, 16, 20, 14) : new Thickness(24, 18, 24, 16); body.Padding = pad; double room = h - pad.Top - pad.Bottom, wide = w - pad.Left - pad.Right; body.Child = Wide ? WideView(p, main, f, others, wide, room) : Compact ? Small(p, main, f, others, wide, room) : Tall(p, main, f, others, wide, room); if (fade) Parts.Fade(body);
   }
   FrameworkElement Head(City c, Forecast? f, double size, bool tiny = false) {

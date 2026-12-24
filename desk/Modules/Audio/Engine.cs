@@ -49,10 +49,13 @@ public sealed class AudioEngine : IVoice, IAudio {
   void Exec(Cmd c) { using (Watchdog.In("Áudio", "mudar o som: " + c.Op)) Win.Write(c); cur = Sonic.Apply(cur, c); }
   void Exec(IEnumerable<Cmd> l) { foreach (var c in l) Exec(c); }
 
-  readonly MuteKeeper keeper = new();
+  readonly MuteKeeper keeper = new(); string fed = "";
   void Publish() {
     var set = Now(); if (cur.Available && keeper.See(set.Mic?.Id ?? "", set.Muted && Leaks(set).Count == 0)) {
-      var to = set.Mic!.Short; try { Mute(true); Log.Info($"O microfone mudou para {to}; mantive a voz muda"); Toast.Show($"O microfone mudou para {to}. A voz continua muda."); } catch (Exception e) { Log.Error("Áudio", $"O microfone mudou para {to} e não consegui mutar", e); Toast.Show($"O microfone mudou para {to} e está aberto"); } set = Now(); } var p = P; var scene = Scenes.Current; var now = DateTime.Now;
+      var to = set.Mic!.Short; try { Mute(true); Log.Info($"O microfone mudou para {to}; mantive a voz muda"); Toast.Show($"O microfone mudou para {to}. A voz continua muda."); } catch (Exception e) { Log.Error("Áudio", $"O microfone mudou para {to} e não consegui mutar", e); Toast.Show($"O microfone mudou para {to} e está aberto"); } set = Now(); }
+    // Uma vez por microfone: se alguém desligar o Escutar no Windows depois, o Desk respeita
+    if (cur.Available && set is { Route: "direct", Mic: { } mic, CableIn: not null } && fed != mic.Id) { fed = mic.Id; try { var l = Sonic.Feed(set, mic).ToList(); Exec(l); if (l.Count > 0) Log.Info($"{mic.Short} agora entra também em {set.CableIn!.Short}"); } catch (Exception e) { Log.Error("Áudio", "Não consegui mandar a voz para o cabo", e); } set = Now(); }
+    var p = P; var scene = Scenes.Current; var now = DateTime.Now;
     if (cur.Available && (p.Mic == null && set.Mic is { } m && (m.IsDefault || m.IsComm || m.Listen) && m.Id != last.Mic || set.Out is { Cable: false } o && o.Id != last.Out)) { last = new() { Mic = p.Mic == null && set.Mic != null ? set.Mic.Id : last.Mic, Out = set.Out is { Cable: false } x ? x.Id : last.Out, Before = last.Before }; Prefs.Set("audio.last", last); }
     var user = Sonic.Call(cur, set); var ev = cur.Available ? meeting.See(user, now) : ""; var alerts = Look(set, p, scene, user, now, out var leak);
     var state = cur; bool on = meeting.On; var (app, since, ended, early) = (meeting.App, meeting.Since, meeting.Ended, meeting.Early); var sig = JsonSerializer.Serialize(new { state, set.Mic, alerts = alerts.Select(a => a.Id + a.Text + a.Button), on, app, leak }); if (sig == shown && ev == "") return; shown = sig;
